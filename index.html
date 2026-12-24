@@ -1451,7 +1451,7 @@
         <div id="account-guest-view" class="space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs font-extrabold text-[var(--accent)]">حسابك والمزامنة السحابية</span>
-            <span class="rounded-full bg-[#EFE6D2] px-2 py-0.5 text-[10px] font-bold text-[#6B3F2A]">اختياري</span>
+            <span class="rounded-full bg-[#EFE6D2] px-2 py-0.5 text-[10px] font-bold text-[#6B3F2A]">مطلوب</span>
           </div>
           <p class="text-[11px] leading-relaxed text-[#5C635A]">سجّل دخولك لحفظ سجل اختباراتك ومواضع الضعف ومزامنتها بين جوالك وأجهزتك.</p>
           <button id="btn-open-auth-modal" type="button" class="btn-primary w-full rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-sm transition">
@@ -7738,20 +7738,29 @@
         const idleCls = 'rounded-lg px-3 py-2 text-[#5C635A] hover:text-[var(--accent)] transition';
         if (tabIn) tabIn.className = authMode === 'signin' ? activeCls : idleCls;
         if (tabUp) tabUp.className = authMode === 'signup' ? activeCls : idleCls;
-        if (submitBtn) submitBtn.textContent = authMode === 'signin' ? 'تسجيل الدخول' : 'إنشاء حساب جديد';
+        if (submitBtn) {
+          submitBtn.textContent = authMode === 'signin' ? 'تسجيل الدخول' : 'إنشاء حساب جديد';
+        }
         if (passInput) passInput.setAttribute('autocomplete', authMode === 'signin' ? 'current-password' : 'new-password');
         const box = $('auth-feedback');
         if (box) box.classList.add('hidden');
       }
 
+      function syncAuthCloseButton() {
+        const closeBtn = $('btn-close-auth-modal');
+        if (closeBtn) closeBtn.classList.toggle('hidden', !currentAuthUser);
+      }
+
       function openAuthModal() {
         if (typeof closeSettingsDrawer === 'function') closeSettingsDrawer();
         setAuthMode('signin');
+        syncAuthCloseButton();
         const m = $('auth-modal');
         if (m) m.classList.remove('hidden');
       }
 
       function closeAuthModal() {
+        if (!currentAuthUser) return;
         const m = $('auth-modal');
         if (m) m.classList.add('hidden');
       }
@@ -7764,7 +7773,7 @@
         if (currentAuthUser) {
           guest.classList.add('hidden');
           userView.classList.remove('hidden');
-          if (emailEl) emailEl.textContent = currentAuthUser.email || 'حساب ارتقي';
+          if (emailEl) emailEl.textContent = currentAuthUser.email || currentAuthUser.phone || 'حساب ارتقي';
         } else {
           guest.classList.remove('hidden');
           userView.classList.add('hidden');
@@ -7787,7 +7796,7 @@
         const map = new Map();
         const add = (w) => {
           if (!w || typeof w !== 'object') return;
-          const key = `${w.surahNum || w.surah || ''}:${w.firstAyah || w.ayah || w.id || ''}`;
+          const key = `${w.surahNumber ?? w.surahNum ?? w.surah ?? ''}:${w.ayahNum ?? w.firstAyah ?? w.ayah ?? w.id ?? ''}`;
           if (!map.has(key)) map.set(key, w);
         };
         (Array.isArray(cloudArr) ? cloudArr : []).forEach(add);
@@ -7808,7 +7817,11 @@
           };
           const { error } = await client.from(SUPABASE_TABLE).upsert(payload, { onConflict: 'user_id' });
           if (error) {
+            console.error('Supabase push error:', error);
             setSyncBadge('تعذّر الحفظ');
+            if (typeof showToast === 'function') {
+              showToast(`خطأ الحفظ: ${error.code || ''} ${error.message || ''}`.trim(), 'error');
+            }
           } else {
             setSyncBadge('تمت المزامنة');
           }
@@ -7839,9 +7852,10 @@
             .maybeSingle();
 
           if (error) {
-            setSyncBadge('أضف جدول القاعدة');
+            console.error('Supabase sync error:', error);
+            setSyncBadge('تعذّرت المزامنة');
             if (!silent && typeof showToast === 'function') {
-              showToast('تم تسجيل الدخول، لكن جدول المزامنة غير جاهز بعد في Supabase.', 'info');
+              showToast(`خطأ المزامنة: ${error.code || ''} ${error.message || ''}`.trim(), 'error');
             }
             return;
           }
@@ -7856,6 +7870,7 @@
             if (typeof sortHistoryChronological === 'function') sortHistoryChronological();
             if (typeof updateHistoryBadge === 'function') updateHistoryBadge();
             if (typeof updateWeakSpotsUI === 'function') updateWeakSpotsUI();
+            if (typeof updateSelectionSummary === 'function') updateSelectionSummary();
             if (typeof renderHistory === 'function') renderHistory();
           }
 
@@ -7874,25 +7889,42 @@
         if (m.includes('email not confirmed')) return 'يرجى تأكيد بريدك الإلكتروني من الرسالة المرسلة أولاً.';
         if (m.includes('user already registered')) return 'هذا البريد مسجّل مسبقاً، جرّب تسجيل الدخول.';
         if (m.includes('password should be at least')) return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
-        if (m.includes('provider is not enabled')) return 'تسجيل الدخول عبر Google غير مفعّل بعد في إعدادات Supabase.';
+        if (m.includes('provider is not enabled') || m.includes('unsupported provider')) return 'تسجيل الدخول عبر Google غير مفعّل بعد في إعدادات Supabase.';
         return msg || 'حدث خطأ، حاول مرة أخرى.';
       }
 
       function initSupabaseAuth() {
         const client = getSupabaseClient();
-        if (!client) return;
+        if (!client) {
+          openAuthModal();
+          return;
+        }
         client.auth.getSession().then(({ data }) => {
           currentAuthUser = data && data.session ? data.session.user : null;
           updateAccountUI();
-          if (currentAuthUser) syncCloudStateNow(true);
-        }).catch(() => {});
+          syncAuthCloseButton();
+          if (currentAuthUser) {
+            closeAuthModal();
+            syncCloudStateNow(true);
+          } else {
+            openAuthModal();
+          }
+        }).catch(() => {
+          openAuthModal();
+        });
 
         client.auth.onAuthStateChange((_event, session) => {
           const prevId = currentAuthUser ? currentAuthUser.id : null;
           currentAuthUser = session ? session.user : null;
           updateAccountUI();
-          if (currentAuthUser && currentAuthUser.id !== prevId) {
-            syncCloudStateNow(true);
+          syncAuthCloseButton();
+          if (currentAuthUser) {
+            closeAuthModal();
+            if (currentAuthUser.id !== prevId) {
+              syncCloudStateNow(true);
+            }
+          } else {
+            openAuthModal();
           }
         });
       }
@@ -7921,11 +7953,23 @@
           return;
         }
         if (t.closest('#btn-auth-signout')) {
+          if (cloudPushTimer) {
+            clearTimeout(cloudPushTimer);
+            cloudPushTimer = null;
+          }
+          if (currentAuthUser && navigator.onLine !== false) {
+            await pushCloudState();
+          }
           const client = getSupabaseClient();
           if (client) await client.auth.signOut().catch(() => {});
           currentAuthUser = null;
+          state.weakSpots = [];
+          try { localStorage.removeItem(WEAK_SPOTS_KEY); } catch (_) {}
+          if (typeof updateWeakSpotsUI === 'function') updateWeakSpotsUI();
+          if (typeof updateSelectionSummary === 'function') updateSelectionSummary();
           updateAccountUI();
-          if (typeof showToast === 'function') showToast('تم تسجيل الخروج. بياناتك محفوظة محلياً.', 'info');
+          openAuthModal();
+          if (typeof showToast === 'function') showToast('تم حفظ مواضع الضعف في حسابك وتسجيل الخروج.', 'info');
           return;
         }
         if (t.closest('#btn-auth-forgot')) {
@@ -7962,14 +8006,22 @@
           showAuthFeedback('تعذّر تحميل خدمة الحساب، تحقق من الاتصال بالإنترنت.', true);
           return;
         }
-        const email = ($('auth-email-input')?.value || '').trim();
-        const password = ($('auth-password-input')?.value || '');
         const submitBtn = $('btn-auth-submit');
         if (submitBtn) submitBtn.disabled = true;
 
         try {
+          const email = ($('auth-email-input')?.value || '').trim();
+          const password = ($('auth-password-input')?.value || '');
+          if (!email || !password) {
+            showAuthFeedback('أدخل البريد الإلكتروني وكلمة المرور.', true);
+            return;
+          }
           if (authMode === 'signup') {
-            const { data, error } = await client.auth.signUp({ email, password });
+            const { data, error } = await client.auth.signUp({
+              email,
+              password,
+              options: { emailRedirectTo: window.location.origin + '/' }
+            });
             if (error) {
               showAuthFeedback(translateAuthError(error.message), true);
             } else if (data && data.session) {
@@ -7982,6 +8034,13 @@
               showAuthFeedback('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتفعيل الحساب.', false);
             }
           } else {
+            try {
+              const { data: exists, error: checkErr } = await client.rpc('check_email_exists', { p_email: email });
+              if (!checkErr && exists === false) {
+                showAuthFeedback('لا يوجد حساب مسجل بهذا البريد الالكتروني', true);
+                return;
+              }
+            } catch (_) {}
             const { data, error } = await client.auth.signInWithPassword({ email, password });
             if (error) {
               showAuthFeedback(translateAuthError(error.message), true);
@@ -8048,7 +8107,7 @@
         </button>
       </div>
       <div class="flex-1 overflow-y-auto p-5 space-y-3.5 text-sm leading-relaxed text-[#241E1A]">
-        <p>يمكنك استخدام <strong>ارتقي</strong> كضيف بالكامل على جهازك، أو تسجيل الدخول اختيارياً لمزامنة سجل اختباراتك ومواضع الضعف عبر <strong>Supabase</strong> بشكل مشفّر ومعزول لكل حساب.</p>
+        <p>يتطلب استخدام <strong>ارتقي</strong> تسجيل الدخول لحفظ ومزامنة سجل اختباراتك ومواضع الضعف سحابياً بشكل مشفّر ومعزول لكل حساب.</p>
         <ul class="list-disc pr-5 space-y-1.5 text-xs sm:text-sm text-[#5C635A]">
           <li><strong>البيانات المحفوظة محلياً:</strong> سجل الاختبارات، مواضع الضعف، حجم الخط، وضع المظهر، والسور التي تم تحميل تفسيرها تُحفظ داخل متصفح جهازك فقط.</li>
           <li><strong>الاتصال بالخدمات الخارجية:</strong> تُجلب نصوص القرآن والخطوط والتلاوات والتفاسير مباشرة من مصادرها العامة عند الحاجة إليها.</li>
@@ -8077,7 +8136,7 @@
 
 
   <!-- Supabase Auth Modal (Sign In / Sign Up / Password Reset) -->
-  <div id="auth-modal" class="hidden fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+  <div id="auth-modal" class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-[#151210]/90 backdrop-blur-md p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div id="auth-modal-card" class="w-full max-w-md flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#E4DBCD] bg-[#FFFEFB] shadow-2xl overflow-hidden">
       <div class="flex items-center justify-between gap-3 border-b border-[#E4DBCD] bg-[#261E19] px-5 py-3.5 text-[#F7F3EC]">
         <h3 id="auth-modal-title" class="text-base font-extrabold">حساب ارتقي</h3>
@@ -8086,34 +8145,50 @@
         </button>
       </div>
       <div class="p-5 space-y-4">
-        <div class="grid grid-cols-2 gap-1.5 rounded-xl border border-black/[0.08] bg-[#FAF9F6] p-1 text-xs font-bold">
+        <div id="auth-mode-tabs" class="grid grid-cols-2 gap-1.5 rounded-xl border border-black/[0.08] bg-[#FAF9F6] p-1 text-xs font-bold">
           <button id="auth-tab-signin" type="button" class="rounded-lg bg-[var(--accent)] px-3 py-2 text-white transition">تسجيل الدخول</button>
           <button id="auth-tab-signup" type="button" class="rounded-lg px-3 py-2 text-[#5C635A] hover:text-[var(--accent)] transition">إنشاء حساب</button>
         </div>
 
-        <form id="auth-form" class="space-y-3">
-          <div>
-            <label for="auth-email-input" class="block text-xs font-bold text-[var(--accent)] mb-1">البريد الإلكتروني</label>
-            <input id="auth-email-input" type="email" required autocomplete="email" dir="ltr" placeholder="name@example.com" class="w-full rounded-xl border border-[#D4C6A8] bg-white px-3.5 py-2.5 text-sm text-[#241E1A] focus:border-[var(--accent)] focus:outline-none" />
+        <form id="auth-form" class="space-y-3" novalidate>
+          <div id="auth-email-fields" class="space-y-3">
+            <div>
+              <label for="auth-email-input" class="block text-xs font-bold text-[var(--accent)] mb-1">البريد الإلكتروني</label>
+              <input id="auth-email-input" type="email" autocomplete="email" dir="ltr" placeholder="name@example.com" class="w-full rounded-xl border border-[#D4C6A8] bg-white px-3.5 py-2.5 text-sm text-[#241E1A] focus:border-[var(--accent)] focus:outline-none" />
+            </div>
+            <div>
+              <label for="auth-password-input" class="block text-xs font-bold text-[var(--accent)] mb-1">كلمة المرور</label>
+              <input id="auth-password-input" type="password" minlength="6" autocomplete="current-password" dir="ltr" placeholder="••••••••" class="w-full rounded-xl border border-[#D4C6A8] bg-white px-3.5 py-2.5 text-sm text-[#241E1A] focus:border-[var(--accent)] focus:outline-none" />
+            </div>
           </div>
-          <div>
-            <label for="auth-password-input" class="block text-xs font-bold text-[var(--accent)] mb-1">كلمة المرور</label>
-            <input id="auth-password-input" type="password" required minlength="6" autocomplete="current-password" dir="ltr" placeholder="••••••••" class="w-full rounded-xl border border-[#D4C6A8] bg-white px-3.5 py-2.5 text-sm text-[#241E1A] focus:border-[var(--accent)] focus:outline-none" />
-          </div>
+
           <div id="auth-feedback" class="hidden rounded-xl px-3 py-2 text-xs font-bold leading-relaxed"></div>
           <button id="btn-auth-submit" type="submit" class="btn-primary w-full rounded-xl px-4 py-3 text-sm font-extrabold shadow-sm transition disabled:opacity-50">
             تسجيل الدخول
           </button>
         </form>
 
-        <div class="flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center justify-end text-xs">
           <button id="btn-auth-forgot" type="button" class="font-bold text-[#6B3F2A] hover:underline">
             نسيت كلمة المرور؟
           </button>
-          <button id="btn-auth-google" type="button" class="rounded-xl border border-[#D4C6A8] bg-white px-3 py-1.5 font-bold text-[#241E1A] hover:bg-[#FAF5EC] transition">
-            الدخول بحساب Google
-          </button>
         </div>
+
+        <div class="flex items-center gap-3 text-[11px] font-bold text-[#8A7D6B]">
+          <span class="h-px flex-1 bg-[#E4DBCD]"></span>
+          <span>أو</span>
+          <span class="h-px flex-1 bg-[#E4DBCD]"></span>
+        </div>
+
+        <button id="btn-auth-google" type="button" class="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#D4C6A8] bg-white px-4 py-2.5 text-sm font-bold text-[#241E1A] shadow-sm hover:bg-[#FAF5EC] transition">
+          <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+          </svg>
+          <span>الدخول بحساب Google</span>
+        </button>
       </div>
     </div>
   </div>
