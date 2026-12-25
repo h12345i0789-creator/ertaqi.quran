@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.ertaqiquran.twa",
+        "sha256_cert_fingerprints": ["85:9A:AE:9B:D3:FA:D0:0B:C0:91:A8:C6:E3:DF:C7:61:EE:55:5A:98:68:61:79:29:A3:63:D9:2F:64:F0:1C:D4"]
+      }
+    }]
