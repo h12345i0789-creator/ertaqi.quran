@@ -6260,30 +6260,41 @@
         copyTextSafe(els.shareLinkInput.value, 'تم نسخ رابط المُختبِر.');
       });
 
-      els.btnCopyResultCode.addEventListener('click', () => {
-        if (state.lastResultToken) {
-          copyTextSafe(state.lastResultToken, 'تم نسخ كود النتيجة، أرسله لصديقك ليضيفه في سجله.');
+            els.btnCopyResultCode.addEventListener('click', () => {
+        const val = state.lastResultShortCode || state.lastResultToken;
+        if (val) {
+          copyTextSafe(val, state.lastResultShortCode ? 'تم نسخ كود النتيجة المختصر.' : 'تم نسخ كود النتيجة.');
         }
       });
 
       els.btnCopyResultLink.addEventListener('click', () => {
-        if (!state.lastResultToken) return;
-        const isWeb = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-        const base = window.location.href.split('?')[0];
-        const link = isWeb
-          ? `${base}?result=${encodeURIComponent(state.lastResultToken)}`
-          : state.lastResultToken;
-        copyTextSafe(link, isWeb ? 'تم نسخ رابط النتيجة.' : 'التطبيق يعمل محلياً؛ تم نسخ كود النتيجة لإرساله.');
+        const link = state.lastResultShortUrl || (state.lastResultToken ? `${getResultShareBaseUrl()}?r2=${encodeURIComponent(state.lastResultToken)}` : '');
+        if (!link) return;
+        copyTextSafe(link, 'تم نسخ رابط النتيجة المختصر.');
       });
 
-      els.btnImportResult.addEventListener('click', () => {
-        const val = els.inputImportResult.value;
+      els.btnImportResult.addEventListener('click', async () => {
+        const val = (els.inputImportResult.value || '').trim();
+        if (!val) return;
+        const shortMatch = val.match(/[?&]r=([A-Za-z0-9]{5,10})/i) || (/^[A-Za-z0-9]{6}$/.test(val) ? [null, val] : null);
+        if (shortMatch && shortMatch[1]) {
+          const rec = await loadSharedResultFromCloud(shortMatch[1]);
+          if (rec) {
+            state.history.push(rec);
+            sortHistoryChronological();
+            saveHistory();
+            renderHistory();
+            els.inputImportResult.value = '';
+            showToast('تم استيراد نتيجة الاختبار بنجاح.', 'success');
+            return;
+          }
+        }
         if (importResultInput(val)) {
           els.inputImportResult.value = '';
         }
       });
 
-      // Check URL params on load (?mode=examiner or ?result=...)
+      // Check URL params on load (?mode=examiner or ?r=... / ?r2=... / ?result=...)
       function checkUrlParams() {
         try {
           const params = new URLSearchParams(window.location.search);
@@ -6291,11 +6302,37 @@
             setTestMode('examiner');
             showToast('أنت الآن في وضع المُختبِر لاختبار صديقك.', 'info');
           }
+          const shortResCode = params.get('r');
+          if (shortResCode) {
+            loadSharedResultFromCloud(shortResCode).then((rec) => {
+              if (rec) {
+                const already = state.history.some((h) => h.id && rec.id && h.id === rec.id);
+                if (!already) {
+                  state.history.push(rec);
+                  sortHistoryChronological();
+                  saveHistory();
+                }
+                renderHistory();
+                switchTab('history');
+                showToast('تم فتح وحفظ نتيجة الاختبار في السجل.', 'success');
+              } else {
+                showToast('تعذّر العثور على نتيجة هذا الرابط.', 'error');
+              }
+            });
+          }
+          const r2Param = params.get('r2');
+          if (r2Param) {
+            if (importResultInput(r2Param)) {
+              switchTab('history');
+            }
+          }
           const resParam = params.get('result');
           if (resParam) {
             if (importResultInput(resParam)) {
               switchTab('history');
             }
+          }
+
           }
           const chParam = params.get('challenge');
           if (chParam) {
