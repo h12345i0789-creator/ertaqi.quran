@@ -8,7 +8,7 @@
   <meta name="description" content="تطبيق ارتقي لاختبار حفظ ومراجعة القرآن الكريم وفق مصحف المدينة المنورة (١٥ سطراً)، مع التفسير، التلاوات، المتشابهات، وربط الأوجه." />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="https://ertaqiquran.vercel.app/" />
-  <link rel="manifest" href="./manifest.json" />
+  <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="./ertaqi-icon-192.png" />
   <meta name="theme-color" content="#261E19" />
   <meta property="og:type" content="website" />
@@ -1342,7 +1342,7 @@
       color: #D6CBB8;
     }
   </style>
-  <link rel="manifest" href="./manifest.json" />
+  
   <meta name="theme-color" content="#271E19" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1509,7 +1509,7 @@
       </div>
     </div>
 
-    <!-- Settings Sub-Panel (inside ⚙️ الإعدادات) -->
+    <!-- Settings Sub-Panel (الإعدادات) -->
     <div id="drawer-main-panel" class="hidden flex-1 overflow-y-auto p-5 space-y-3">
       <button id="btn-back-from-settings" type="button" class="inline-flex items-center gap-1.5 rounded-lg bg-[#F0EEE8] px-3 py-1.5 text-xs font-bold text-[var(--accent)] hover:bg-[#E5E2D9] transition">
         <span>→</span>
@@ -1772,7 +1772,7 @@
               </div>
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <button id="btn-copy-challenge" type="button" class="rounded-xl border border-[#B08531] bg-white px-3.5 py-1.5 text-xs font-bold text-[#78350F] hover:bg-[#EFE6D2] transition">
-                  🏆 نسخ رابط تحدٍّ (نفس الأسئلة لطالبين)
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 inline-block ml-1 -mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM7 6H4v2a3 3 0 003 3M17 6h3v2a3 3 0 01-3 3"/></svg><span>نسخ رابط تحدٍّ (نفس الأسئلة لطالبين)</span>
                 </button>
               </div>
             </div>
@@ -1864,7 +1864,7 @@
               </select>
               <div id="audio-control-group" class="relative inline-flex items-stretch rounded-xl border border-[#B08531] bg-[#FCF9F2] overflow-visible shrink-0">
                 <button id="btn-play-audio" type="button" class="px-2.5 py-2 text-xs font-bold text-[#78350F] hover:bg-[#EFE6D2] rounded-r-xl transition flex items-center gap-1.5 whitespace-nowrap">
-                  <span id="audio-btn-label">🔊 سماع السؤال كاملاً</span>
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 inline-block ml-1 -mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.07 4.93a10 10 0 010 14.14"/></svg><span id="audio-btn-label">سماع السؤال كاملاً</span>
                 </button>
                 <button id="btn-audio-mode-toggle" type="button" aria-label="تغيير نطاق التلاوة" aria-expanded="false" class="border-r border-[#B08531]/40 px-2 py-2 text-[#78350F] hover:bg-[#EFE6D2] rounded-l-xl transition flex items-center justify-center">
                   <svg id="audio-mode-chevron" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 transition-transform duration-150" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -2196,6 +2196,9 @@
       const STORAGE_KEY = 'madinah_mushaf_test_history_v1';
       const USED_QUESTIONS_KEY = 'ertaqi_used_questions_v1';
       const WEAK_SPOTS_KEY = 'ertaqi_weak_spots_v1';
+      const POSITION_USAGE_KEY = 'ertaqi_position_usage_v1';
+      const RECENT_SESSIONS_KEY = 'ertaqi_recent_sessions_v1';
+      const COOLDOWN_SESSIONS_LIMIT = 5;
       const NIGHT_MODE_KEY = 'ertaqi_night_mode_v1';
       const API_BASE = 'https://api.alquran.cloud/v1/juz';
 
@@ -2611,10 +2614,54 @@
         }
       }
 
+      let _positionUsageCache = null;
+      function loadPositionUsageMap() {
+        if (_positionUsageCache) return _positionUsageCache;
+        try {
+          const raw = localStorage.getItem(POSITION_USAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : {};
+          _positionUsageCache = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (e) {
+          _positionUsageCache = {};
+        }
+        return _positionUsageCache;
+      }
+
+      function getPositionUsageCount(key) {
+        if (!key) return 0;
+        const map = loadPositionUsageMap();
+        const rec = map[key];
+        return rec && Number.isFinite(rec.c) ? rec.c : 0;
+      }
+
+      function getPositionLastUsedAt(key) {
+        if (!key) return 0;
+        const map = loadPositionUsageMap();
+        const rec = map[key];
+        return rec && Number.isFinite(rec.t) ? rec.t : 0;
+      }
+
+      function savePositionUsageMap(map) {
+        try {
+          const keys = Object.keys(map);
+          if (keys.length > 1500) {
+            keys.sort((a, b) => ((map[a] && map[a].t) || 0) - ((map[b] && map[b].t) || 0));
+            for (let i = 0; i < keys.length - 1200; i++) delete map[keys[i]];
+          }
+          localStorage.setItem(POSITION_USAGE_KEY, JSON.stringify(map));
+        } catch (e) {
+          // ignore storage quota
+        }
+      }
+
       function markQuestionAsUsed(key) {
         if (!key) return;
         state.lastAskedKey = key;
         state.usedQuestionKeys.add(key);
+        const map = loadPositionUsageMap();
+        const prev = map[key] && typeof map[key] === 'object' ? map[key] : { c: 0, t: 0 };
+        map[key] = { c: (prev.c || 0) + 1, t: Date.now() };
+        savePositionUsageMap(map);
         try {
           const arr = Array.from(state.usedQuestionKeys).slice(-600);
           localStorage.setItem(USED_QUESTIONS_KEY, JSON.stringify(arr));
@@ -2740,7 +2787,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+          navigator.serviceWorker.register('/sw.js').catch(() => {});
         });
       }
 
@@ -3575,8 +3622,8 @@
               const firstWord = (norm.split(/\s+/)[0] || '').trim();
               const first2Words = norm.split(/\s+/).slice(0, 2).join(' ').trim();
               let ibtidaScore = 0;
-              if (matchedStory) ibtidaScore += 60;
-              else if (isStoryStarter) ibtidaScore += 25;
+              if (matchedStory) ibtidaScore += 18;
+              else if (isStoryStarter) ibtidaScore += 12;
               if (isNewRuku) ibtidaScore += 18;
               // Strong independent starts (ابتداء تام / حسن)
               const STRONG_IBTIDA = [
@@ -3654,16 +3701,11 @@
             const a = sourceAyahs[e.index];
             return a && !state.sessionCoveredAyahs.has(`${a.surah.number}:${a.numberInSurah}`);
           });
-          // Prioritize authentic story openings (e.g. "كذبت قوم نوح المرسلين", "وإن لوطاً لمن المرسلين", "إذ أبق إلى الفلك المشحون")
-          const exactStoryPool = nonOverlapCandidates.filter((e) => e.isExactStoryAnchor);
+          // Anti-repetition: keep the full non-overlapping surah/range eligible (do NOT hard-lock to story anchors)
           const generalStoryPool = nonOverlapCandidates.filter((e) => e.isStory);
           let poolBase;
-          if (state.questionStyleMode === 'context' && exactStoryPool.length > 0) {
-            poolBase = exactStoryPool;
-          } else if (state.questionStyleMode === 'context' && generalStoryPool.length > 0) {
+          if (state.questionStyleMode === 'context' && generalStoryPool.length > 0) {
             poolBase = generalStoryPool;
-          } else if (exactStoryPool.length > 0) {
-            poolBase = exactStoryPool;
           } else {
             poolBase = nonOverlapCandidates.length > 0 ? nonOverlapCandidates : validStarts;
           }
@@ -3766,16 +3808,41 @@
             };
             const roomWin = finalNarrow.filter(hasEnoughContig);
             const baseWin = roomWin.length > 0 ? roomWin : finalNarrow;
-            const storyInWin = baseWin.filter((e) => e.isExactStoryAnchor);
             const goodIbtidaInWin = baseWin.filter((e) => (e.ibtidaScore || 0) >= 0);
-            let candidateSet = storyInWin.length > 0
-              ? storyInWin
-              : (goodIbtidaInWin.length > 0 ? goodIbtidaInWin : baseWin);
-            // Rank by Waqf/Ibtida/Nahw quality score and pick randomly among the top tier so sessions stay varied
-            candidateSet = [...candidateSet].sort((a, b) => (b.ibtidaScore || 0) - (a.ibtidaScore || 0));
+            let candidateSet = goodIbtidaInWin.length > 0 ? goodIbtidaInWin : baseWin;
+            // Anti-repetition scoring: prefer (1) lowest historical usage_count, (2) outside 5-session cooldown, (3) oldest lastUsedAt, (4) Waqf/Ibtida quality
+            const getCandKey = (e) => {
+              const ao = sourceAyahs[e.index];
+              return ao ? `${ao.surah.number}:${ao.numberInSurah}` : '';
+            };
+            const freshCooldownSet = candidateSet.filter((e) => {
+              const ao = sourceAyahs[e.index];
+              if (!ao) return true;
+              const k = `${ao.surah.number}:${ao.numberInSurah}`;
+              return !state.prevSessionAyahs.has(k) && !state.prevSessionPages.has(ao.page);
+            });
+            if (freshCooldownSet.length > 0) candidateSet = freshCooldownSet;
+            // Restrict to least-used positions first (within +1 of minimum usage_count in this window)
+            const minUsage = candidateSet.reduce((m, e) => Math.min(m, getPositionUsageCount(getCandKey(e))), Infinity);
+            const leastUsedSet = candidateSet.filter((e) => getPositionUsageCount(getCandKey(e)) <= minUsage);
+            if (leastUsedSet.length > 0) candidateSet = leastUsedSet;
+            // Avoid repeating the same question angle back-to-back when alternatives exist
+            const prevTag = state.lastQuestionTag || '';
+            const getEntryTag = (e) => (e.isMutashabih ? 'mutashabihat' : (e.isStory ? 'context' : 'general'));
+            const altAngleSet = prevTag ? candidateSet.filter((e) => getEntryTag(e) !== prevTag) : candidateSet;
+            if (altAngleSet.length > 0) candidateSet = altAngleSet;
+            // Rank by oldest last-used timestamp + Waqf/Ibtida quality, then sample randomly from a wide top tier
+            candidateSet = [...candidateSet].sort((a, b) => {
+              const la = getPositionLastUsedAt(getCandKey(a));
+              const lb = getPositionLastUsedAt(getCandKey(b));
+              if (la !== lb) return la - lb;
+              return (b.ibtidaScore || 0) - (a.ibtidaScore || 0);
+            });
             const topScore = candidateSet[0] ? (candidateSet[0].ibtidaScore || 0) : 0;
-            const topTier = candidateSet.filter((e) => (e.ibtidaScore || 0) >= topScore - 15);
-            chosen = topTier[Math.floor(nextRand() * topTier.length)];
+            const topTier = candidateSet.filter((e) => (e.ibtidaScore || 0) >= topScore - 25);
+            const pickPool = topTier.length > 0 ? topTier : candidateSet;
+            chosen = pickPool[Math.floor(nextRand() * pickPool.length)];
+            state.lastQuestionTag = getEntryTag(chosen);
             const chosenAyahObj = sourceAyahs[chosen.index];
             if (chosenAyahObj && sKeyForZone) {
               usedZones.add(getZoneIdx(chosenAyahObj.numberInSurah));
@@ -4662,26 +4729,48 @@
         state.sessionCoveredAyahs = new Set();
         state.sessionLastEndBySurah = new Map();
         state.sessionTestedSurahs = new Set();
+        // Anti-repetition: Snapshot previous session BEFORE clearing sets, into a rolling 5-session cooldown window
+        try {
+          const prevAyahsSnap = state.sessionCoveredAyahs ? Array.from(state.sessionCoveredAyahs) : [];
+          const prevPagesSnap = state.sessionTestedPages ? Array.from(state.sessionTestedPages) : [];
+          const rawRecent = localStorage.getItem(RECENT_SESSIONS_KEY);
+          let recentSessions = [];
+          if (rawRecent) {
+            const parsed = JSON.parse(rawRecent);
+            if (Array.isArray(parsed)) recentSessions = parsed;
+          }
+          if (prevAyahsSnap.length > 0 || prevPagesSnap.length > 0) {
+            recentSessions.push({ ayahs: prevAyahsSnap.slice(-120), pages: prevPagesSnap.slice(-40), ts: Date.now() });
+            recentSessions = recentSessions.slice(-COOLDOWN_SESSIONS_LIMIT);
+            localStorage.setItem(RECENT_SESSIONS_KEY, JSON.stringify(recentSessions));
+          }
+          const cooldownAyahs = new Set();
+          const cooldownPages = new Set();
+          recentSessions.forEach((sess) => {
+            if (sess && Array.isArray(sess.ayahs)) sess.ayahs.forEach((k) => cooldownAyahs.add(k));
+            if (sess && Array.isArray(sess.pages)) sess.pages.forEach((p) => cooldownPages.add(p));
+          });
+          // Fallback migration from legacy 1-session keys if rolling window is empty
+          if (cooldownAyahs.size === 0) {
+            const legacyA = JSON.parse(localStorage.getItem('ertaqi_prev_session_ayahs_v1') || '[]');
+            if (Array.isArray(legacyA)) legacyA.forEach((k) => cooldownAyahs.add(k));
+          }
+          if (cooldownPages.size === 0) {
+            const legacyP = JSON.parse(localStorage.getItem('ertaqi_prev_session_pages_v1') || '[]');
+            if (Array.isArray(legacyP)) legacyP.forEach((p) => cooldownPages.add(p));
+          }
+          state.prevSessionAyahs = cooldownAyahs;
+          state.prevSessionPages = cooldownPages;
+        } catch (err) {
+          state.prevSessionAyahs = new Set();
+          state.prevSessionPages = new Set();
+        }
         state.sessionTestedRubs = new Set();
         state.sessionTestedWeakKeys = new Set();
         state.sessionTestedPages = new Set();
         state.sessionSurahAskedCount = new Map();
         state.sessionUsedZonesBySurah = new Map();
         state.sessionRangesBySurah = new Map();
-        // Rule 3: Rotate previous session ayahs/pages into 1-session cooldown (persisted in localStorage)
-        try {
-          if (state.sessionCoveredAyahs && state.sessionCoveredAyahs.size > 0) {
-            localStorage.setItem('ertaqi_prev_session_ayahs_v1', JSON.stringify(Array.from(state.sessionCoveredAyahs)));
-            localStorage.setItem('ertaqi_prev_session_pages_v1', JSON.stringify(Array.from(state.sessionTestedPages || [])));
-          }
-          const savedPrevAyahs = JSON.parse(localStorage.getItem('ertaqi_prev_session_ayahs_v1') || '[]');
-          const savedPrevPages = JSON.parse(localStorage.getItem('ertaqi_prev_session_pages_v1') || '[]');
-          state.prevSessionAyahs = new Set(Array.isArray(savedPrevAyahs) ? savedPrevAyahs : []);
-          state.prevSessionPages = new Set(Array.isArray(savedPrevPages) ? savedPrevPages : []);
-        } catch (err) {
-          state.prevSessionAyahs = new Set();
-          state.prevSessionPages = new Set();
-        }
         state.sessionMaxPageBySurah = new Map();
         state.sessionMaxPageOverall = 0;
         const qpsRaw = els.inputQuestionsPerSurah ? parseInt(els.inputQuestionsPerSurah.value, 10) : 0;
@@ -4901,7 +4990,7 @@
       } catch (_) {}
 
       function getAudioModeButtonLabel() {
-        return audioPlaybackMode === 'surah' ? '🔊 سماع السورة كاملة' : '🔊 سماع السؤال كاملاً';
+        return audioPlaybackMode === 'surah' ? 'سماع السورة كاملة' : 'سماع السؤال كاملاً';
       }
 
       function updateAudioModeUI() {
@@ -5677,13 +5766,13 @@
           const diff = Math.round((curSc - prevSc) * 100) / 100;
           els.summaryImprovement.classList.remove('hidden');
           if (diff > 0) {
-            els.summaryImprovement.textContent = `📈 تحسنت درجتك +${formatScore(diff)} درجة عن الجلسة السابقة!`;
+            els.summaryImprovement.textContent = `تحسنت درجتك +${formatScore(diff)} درجة عن الجلسة السابقة!`;
             els.summaryImprovement.className = 'text-xs font-extrabold mt-1 text-[#065F46]';
           } else if (diff < 0) {
-            els.summaryImprovement.textContent = `📉 أقل بـ ${formatScore(Math.abs(diff))} درجة عن الجلسة السابقة`;
+            els.summaryImprovement.textContent = `أقل بـ ${formatScore(Math.abs(diff))} درجة عن الجلسة السابقة`;
             els.summaryImprovement.className = 'text-xs font-extrabold mt-1 text-[#991B1B]';
           } else {
-            els.summaryImprovement.textContent = '⚖️ نفس درجة الجلسة السابقة';
+            els.summaryImprovement.textContent = 'نفس درجة الجلسة السابقة';
             els.summaryImprovement.className = 'text-xs font-extrabold mt-1 text-[#5C635A]';
           }
         } else {
@@ -5857,11 +5946,11 @@
 
         // Motivation Badges
         const badges = [];
-        if (best === 100) badges.push('💯 إتقان تام (١٠٠/١٠٠)');
-        if (streak >= 3) badges.push(`🔥 سلسلة ${toArabicDigits(streak)} أيام`);
-        if (streak >= 7) badges.push('🏆 التزام أسبوعي (٧+ أيام)');
-        if (state.history.length >= 5) badges.push('📖 حافظ مجتهد (٥+ جلسات)');
-        if (state.history.some((r) => r.totalRed === 0)) badges.push('⚡ جلسة بلا أخطاء حمراء');
+        if (best === 100) badges.push('إتقان تام (١٠٠/١٠٠)');
+        if (streak >= 3) badges.push(`سلسلة ${toArabicDigits(streak)} أيام`);
+        if (streak >= 7) badges.push('التزام أسبوعي (٧+ أيام)');
+        if (state.history.length >= 5) badges.push('حافظ مجتهد (٥+ جلسات)');
+        if (state.history.some((r) => r.totalRed === 0)) badges.push('جلسة بلا أخطاء حمراء');
         els.badgesList.innerHTML = badges.length > 0
           ? badges.map((b) => `<span class="rounded-full border border-[#B08531]/40 bg-[#FBF5E6] px-3 py-1 text-xs font-bold text-[#78350F]">${b}</span>`).join('')
           : '<span class="text-xs text-[#5C635A]">أكمل أول اختبار لفتح الأوسمة التحفيزية!</span>';
@@ -6454,7 +6543,7 @@
             updateLiveCounters();
             updateReciteWordHighlight();
             if (els.reciteStatusText) {
-              els.reciteStatusText.textContent = '⚠️ تنبيه: تم تلوين الكلمة بالأصفر للتأخر أو التردد';
+              els.reciteStatusText.textContent = 'تنبيه: تم تلوين الكلمة بالأصفر للتأخر أو التردد';
               els.reciteStatusText.className = 'text-xs font-bold text-[#B45309]';
             }
           }
@@ -6466,7 +6555,7 @@
         const curWord = targetWords[state.reciteWordIdx];
         if (!curWord) {
           if (els.reciteStatusText) {
-            els.reciteStatusText.textContent = '✅ أحسنت! أتممت تسميع الموضع المطلوب.';
+            els.reciteStatusText.textContent = 'أحسنت! أتممت تسميع الموضع المطلوب.';
             els.reciteStatusText.className = 'text-xs font-bold text-[var(--accent)]';
           }
           if (els.reciteExpectedWord) els.reciteExpectedWord.textContent = '';
@@ -6476,12 +6565,12 @@
         }
         if (state.recitePausedOnError) {
           if (els.reciteStatusText) {
-            els.reciteStatusText.textContent = '⛔ توقف فوري: كلمة خاطئة — أعد نطق الكلمة الصحيحة للتكميل أو اضغط «تخطي الكلمة»';
+            els.reciteStatusText.textContent = 'توقف فوري: كلمة خاطئة — أعد نطق الكلمة الصحيحة للتكميل أو اضغط «تخطي الكلمة»';
             els.reciteStatusText.className = 'text-xs font-bold text-[#DC2626]';
           }
         } else {
           if (els.reciteStatusText) {
-            els.reciteStatusText.textContent = '🎙️ استماع فائق الدقة نشط...';
+            els.reciteStatusText.textContent = 'استماع فائق الدقة نشط...';
             els.reciteStatusText.className = 'text-xs font-bold text-[var(--accent)]';
           }
         }
@@ -6508,7 +6597,7 @@
           try { speechRec.onend = null; speechRec.onerror = null; speechRec.stop(); } catch (e) {}
           speechRec = null;
         }
-        if (els.micReciteLabel) els.micReciteLabel.textContent = '🎙️ تسميع صوتي';
+        if (els.micReciteLabel) els.micReciteLabel.textContent = 'تسميع صوتي';
         if (els.reciteLiveBar) els.reciteLiveBar.classList.add('hidden');
         if (!keepProgress) state.reciteWordIdx = 0;
         updateReciteWordHighlight();
@@ -7712,7 +7801,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+          // sw already registered.catch(() => {});
         });
       }
 

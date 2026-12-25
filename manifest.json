@@ -1,0 +1,44 @@
+{
+  "id": "/",
+  "name": "ارتقي — مختبر ذكي نحو الإتقان",
+  "short_name": "ارتقي",
+  "description": "اختبر حفظ ومراجعة القرآن الكريم وفق مصحف المدينة المنورة مع تتبع الأخطاء والتفسير والتلاوات الصوتية.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#271E19",
+  "theme_color": "#271E19",
+  "categories": [
+    "education",
+    "books"
+  ],
+  "icons": [
+    {
+      "src": "/ertaqi-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ertaqi-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/ertaqi-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/ertaqi-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
