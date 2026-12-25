@@ -2809,34 +2809,30 @@
         }
       });
 
+      const APK_DOWNLOAD_URL = 'https://github.com/h12345i0789-creator/ertaqi.quran/releases/latest/download/ERTAQI.apk';
       if (btnInstallApp) {
-        btnInstallApp.addEventListener('click', async () => {
+        btnInstallApp.addEventListener('click', () => {
           if (isStandaloneInstalled()) {
             if (typeof showToast === 'function') showToast('تطبيق ارتقي مثبّت بالفعل على جهازك.', 'info');
             return;
           }
-          if (deferredInstallPrompt) {
-            deferredInstallPrompt.prompt();
-            const choice = await deferredInstallPrompt.userChoice;
-            if (choice && choice.outcome === 'accepted' && typeof showToast === 'function') {
-              showToast('جاري تثبيت تطبيق ارتقي على جوالك...', 'success');
-            }
-            deferredInstallPrompt = null;
+          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+          if (isIOS) {
+            const _modal = $('install-app-modal');
+            if (_modal) _modal.classList.remove('hidden');
             return;
           }
-          // Update steps slightly for Android Chrome vs iPhone Safari
-          const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-          const stepsEl = $('install-modal-steps');
-          if (stepsEl && !isIOS) {
-            stepsEl.innerHTML =
-              '<li class="flex items-start gap-2"><span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#6B3F2A] text-[11px] font-bold text-white">١</span><span>اضغط على قائمة المتصفح (<strong>⋮</strong>) أعلى الشاشة</span></li>' +
-              '<li class="flex items-start gap-2"><span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#6B3F2A] text-[11px] font-bold text-white">٢</span><span>اختر <strong>تثبيت التطبيق</strong> أو <strong>الإضافة إلى الشاشة الرئيسية</strong></span></li>' +
-              '<li class="flex items-start gap-2"><span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#6B3F2A] text-[11px] font-bold text-white">٣</span><span>اضغط <strong>تثبيت</strong> — ويشتغل معك كتطبيق مستقل</span></li>';
-          }
-          const _modal = $('install-app-modal');
-          if (_modal) _modal.classList.remove('hidden');
+          const a = document.createElement('a');
+          a.href = APK_DOWNLOAD_URL;
+          a.setAttribute('download', 'ERTAQI.apk');
+          a.rel = 'noopener noreferrer';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          if (typeof showToast === 'function') showToast('جاري تحميل تطبيق ارتقي (APK)...', 'success');
         });
       }
+
       els.tabHistoryBtn.addEventListener('click', () => {
         closeSettingsDrawer();
         switchTab('history');
