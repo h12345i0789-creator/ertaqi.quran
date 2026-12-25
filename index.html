@@ -1051,11 +1051,11 @@
         font-size: 11.5px !important;
         border-radius: 10px !important;
       }
-      body.active-test-frame #q-ayat-container {
-        flex: 1 1 auto;
-        min-height: 0;
+            body.active-test-frame #q-ayat-container {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
         width: 100%;
-        height: 100%;
         margin: 0 !important;
         padding: 0 !important;
         border-radius: 0 !important;
@@ -1064,6 +1064,8 @@
         overflow: hidden !important;
         overscroll-behavior: none !important;
         box-shadow: none !important;
+        display: flex !important;
+        flex-direction: column !important;
       }
       body.active-test-frame #q-ayat-container.single-mobile-right .mushaf-page-left,
       body.active-test-frame #q-ayat-container.single-mobile-left .mushaf-page-right {
@@ -1075,41 +1077,55 @@
         width: 100% !important;
       }
       body.active-test-frame #q-ayat-container .mushaf-page {
-        padding: 4px 6px !important;
-        height: 100% !important;
+        display: flex !important;
+        padding: 4px 6px 2px !important;
+        flex: 1 1 0 !important;
         min-height: 0 !important;
-        flex-direction: column;
-        justify-content: space-between;
+        height: auto !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
         overflow: hidden !important;
         border-radius: 0 !important;
         border-width: 0 !important;
         box-shadow: none !important;
       }
       body.active-test-frame #q-ayat-container .mushaf-page-header {
-        flex: 0 0 auto;
-        padding: 2px 4px !important;
-        margin-bottom: 2px !important;
-        font-size: 10px !important;
+        flex: 0 0 auto !important;
+        padding: 2px 4px 3px !important;
+        margin-bottom: 1px !important;
+        font-size: 10.5px !important;
       }
       body.active-test-frame #q-ayat-container .mushaf-page-body {
-        flex: 1 1 auto;
+        flex: 1 1 0 !important;
         min-height: 0 !important;
+        height: auto !important;
         overflow: hidden !important;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: space-between !important;
+        gap: 0 !important;
+        padding: 2px 0 3px !important;
+      }
+      body.active-test-frame #q-ayat-container .mushaf-page-body .mushaf-line {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        line-height: 1.35 !important;
       }
       body.active-test-frame #q-ayat-container .mushaf-page-footer {
-        padding-top: 2px !important;
-        margin-top: 2px !important;
+        flex: 0 0 auto !important;
+        padding: 2px 0 4px !important;
+        margin-top: 0 !important;
       }
-      /* Slim bottom dock (~86px total for reveal + nav buttons) */
+      /* Always-visible bottom dock (never clipped in Chrome browser or APK) */
       body.active-test-frame #reveal-action-bar {
-        position: static !important;
-        flex: 0 0 auto;
+        position: relative !important;
+        z-index: 25 !important;
+        flex: 0 0 auto !important;
         margin: 0 !important;
-        padding: 7px 8px 4px !important;
-        background: transparent !important;
+        padding: 8px 10px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+        background: var(--bg-surface) !important;
         box-shadow: none !important;
         border-top: 1px solid #E4DBCD;
         --tw-ring-shadow: 0 0 #0000 !important;
@@ -1118,22 +1134,12 @@
         gap: 8px !important;
       }
       body.active-test-frame #reveal-action-bar button {
-        min-height: 52px !important;
+        min-height: 50px !important;
         padding: 8px 12px !important;
         font-size: 15px !important;
-        border-radius: 14px !important;
+        border-radius: 13px !important;
       }
-      #active-next-q-card #btn-next-question {
-        background-color: #6B3F2A;
-        color: #FFFEFB;
-        border: 1.5px solid #522F1E;
-      }
-      #active-next-q-card #btn-next-question:hover:not(:disabled) {
-        background-color: #522F1E;
-      }
-      body.night-mode #active-next-q-card {
-        background-color: #241E1A;
-        border-color: #3D322A;
+
       }
       body.night-mode #active-next-q-card #btn-next-question {
         background-color: #B87B55;
