@@ -3185,7 +3185,7 @@
 
         try {
           const [qRes, qcfFont] = await Promise.all([
-            fetch(`https://api.quran.com/api/v4/verses/by_page/${pageNumber}?words=true&word_fields=code_v2,line_number,text_uthmani&per_page=50`),
+                        fetch(`https://api.quran.com/api/v4/verses/by_page/${pageNumber}?words=true&word_fields=code_v2,line_number,text_uthmani,v2_page&per_page=50`),
             ensureQcfFont(pageNumber)
           ]);
           if (qRes.ok) {
@@ -3193,17 +3193,20 @@
             if (qJson && Array.isArray(qJson.verses) && qJson.verses.length > 0) {
               const normalized = qJson.verses.map((v) => {
                 const surahNum = parseInt(v.verse_key.split(':')[0], 10);
+                const pageWords = (v.words || []).filter((w) => !w.v2_page || Number(w.v2_page) === Number(pageNumber));
+                if (pageWords.length === 0) return null;
                 return {
                   verseKey: v.verse_key,
                   number: v.id,
                   numberInSurah: v.verse_number,
                   juz: v.juz_number,
-                  page: v.page_number,
+                  page: Number(pageNumber),
                   surah: { number: surahNum, name: SURAH_NAMES[surahNum] || `سورة ${toArabicDigits(surahNum)}` },
-                  words: v.words || [],
-                  text: (v.words || []).filter((w) => w.char_type_name === 'word').map((w) => w.text_uthmani).join(' ')
+                  words: pageWords,
+                  text: pageWords.filter((w) => w.char_type_name === 'word').map((w) => w.text_uthmani).join(' ')
                 };
-              });
+              }).filter(Boolean);
+
               const payload = { ayahs: normalized, qcfFont, isQcf: Boolean(qcfFont) };
               state.pageCache.set(pageNumber, payload);
               return payload;
