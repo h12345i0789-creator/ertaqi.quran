@@ -8774,16 +8774,23 @@
       const toAr = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 
       // Show offline banner only when installed app loses connection
-            function updateOnlineBanner() {
+                  let onlineBannerTimer = null;
+      function updateOnlineBanner() {
         if (!banner) return;
+        if (onlineBannerTimer) clearTimeout(onlineBannerTimer);
         if (navigator.onLine) {
           banner.classList.add('hidden');
           document.body.classList.remove('ertaqi-is-offline');
         } else {
           banner.classList.remove('hidden');
           document.body.classList.add('ertaqi-is-offline');
+          onlineBannerTimer = setTimeout(() => {
+            banner.classList.add('hidden');
+            document.body.classList.remove('ertaqi-is-offline');
+          }, 5000);
         }
       }
+
       window.addEventListener('online', updateOnlineBanner);
       window.addEventListener('offline', updateOnlineBanner);
       updateOnlineBanner();
