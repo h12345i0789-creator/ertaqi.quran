@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'ertaqi-shell-v3';
+const SHELL_CACHE = 'ertaqi-shell-v4';
 const QURAN_API_CACHE = 'ertaqi-mushaf-api-v1';
 const FONTS_CACHE = 'ertaqi-fonts-v1';
 const TAFSIR_CACHE = 'ertaqi-tafsir-v1';
@@ -52,7 +52,7 @@ function isCacheableResponse(res) {
 
 async function cacheFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, { ignoreVary: true });
   if (cached) return cached;
   try {
     const res = await fetch(request);
@@ -61,7 +61,7 @@ async function cacheFirst(request, cacheName) {
     }
     return res;
   } catch (err) {
-    const retryCached = await cache.match(request);
+    const retryCached = await cache.match(request, { ignoreVary: true });
     if (retryCached) return retryCached;
     throw err;
   }
@@ -71,7 +71,6 @@ function getCrossOriginCacheName(url) {
   const host = url.hostname;
   const path = url.pathname;
 
-  // Never cache live auth/database/cloud-sync calls or audio streams
   if (
     host.endsWith('.supabase.co') ||
     host === 'www.mp3quran.net' ||
@@ -81,12 +80,10 @@ function getCrossOriginCacheName(url) {
     return null;
   }
 
-  // Quran page data (Quran.com API v4 & AlQuran Cloud)
   if (host === 'api.quran.com' || host === 'api.alquran.cloud') {
     return QURAN_API_CACHE;
   }
 
-  // Mushaf QCF v2 fonts & Google Fonts
   if (
     host === 'static-cdn.tarteel.ai' ||
     host === 'fonts.googleapis.com' ||
@@ -95,7 +92,6 @@ function getCrossOriginCacheName(url) {
     return FONTS_CACHE;
   }
 
-  // Tafsir APIs
   if (
     host === 'quranenc.com' ||
     (host === 'cdn.jsdelivr.net' && path.includes('spa5k/tafsir_api'))
@@ -103,7 +99,6 @@ function getCrossOriginCacheName(url) {
     return TAFSIR_CACHE;
   }
 
-  // Static CDN dependencies (Supabase JS client, KFGQPC CSS/fonts)
   if (host === 'cdn.jsdelivr.net') {
     if (path.includes('kfgqpc')) return FONTS_CACHE;
     return CDN_CACHE;
@@ -116,20 +111,15 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
 
-  // Cross-origin requests
   if (reqUrl.origin !== self.location.origin) {
     const targetCache = getCrossOriginCacheName(reqUrl);
-    if (!targetCache) {
-      // Network-only for Supabase live APIs and audio streams
-      return;
-    }
+    if (!targetCache) return;
     event.respondWith(
-      cacheFirst(event.request, targetCache).catch(() => caches.match(event.request))
+      cacheFirst(event.request, targetCache).catch(() => caches.match(event.request, { ignoreVary: true }))
     );
     return;
   }
 
-  // Same-origin navigation requests: Network-first, fallback to cached index.html (ignoring query string like ?r=)
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
@@ -149,7 +139,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: Network-first with cache fallback
   event.respondWith(
     fetch(event.request)
       .then((res) => {
@@ -159,7 +148,7 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./404.html')))
+      .catch(() => caches.match(event.request, { ignoreVary: true }).then((cached) => cached || caches.match('./404.html')))
   );
 });
 
