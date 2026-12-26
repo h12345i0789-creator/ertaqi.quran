@@ -1399,6 +1399,10 @@
     });
   </script>
   <style id="ertaqi-offline-css">
+        body.ertaqi-is-offline {
+      padding-top: 30px !important;
+    }
+
     #ertaqi-offline-banner {
       position: fixed;
       top: 0;
@@ -3307,11 +3311,26 @@
 
       const loadedPageFonts = new Set();
 
-      async function ensureQcfFont(pageNumber) {
+
+            async function ensureQcfFont(pageNumber) {
         const fontName = `qcf-v2-p${pageNumber}`;
         if (loadedPageFonts.has(fontName)) return fontName;
+        const fontUrl = `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v2/woff2/p${pageNumber}.woff2`;
         try {
-          const fontUrl = `https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v2/woff2/p${pageNumber}.woff2`;
+          if ('caches' in window) {
+            const fontCache = await caches.open('ertaqi-fonts-v1');
+            const cachedFont = await fontCache.match(fontUrl, { ignoreVary: true });
+            if (cachedFont) {
+              const buf = await cachedFont.arrayBuffer();
+              const face = new FontFace(fontName, buf);
+              const loaded = await face.load();
+              document.fonts.add(loaded);
+              loadedPageFonts.add(fontName);
+              return fontName;
+            }
+          }
+        } catch (_ce) {}
+        try {
           const face = new FontFace(fontName, `url(${fontUrl})`);
           const loaded = await face.load();
           document.fonts.add(loaded);
@@ -3329,37 +3348,64 @@
           return state.pageCache.get(pageNumber);
         }
 
+        const qApiUrl = `https://api.quran.com/api/v4/verses/by_page/${pageNumber}?words=true&word_fields=code_v2,line_number,text_uthmani,v2_page&per_page=50`;
+        function normalizeQuranComVerses(qJson, qcfFont) {
+          const normalized = qJson.verses.map((v) => {
+            const surahNum = parseInt(v.verse_key.split(':')[0], 10);
+            const pageWords = (v.words || []).filter((w) => !w.v2_page || Number(w.v2_page) === Number(pageNumber));
+            if (pageWords.length === 0) return null;
+            return {
+              verseKey: v.verse_key,
+              number: v.id,
+              numberInSurah: v.verse_number,
+              juz: v.juz_number,
+              page: Number(pageNumber),
+              surah: { number: surahNum, name: SURAH_NAMES[surahNum] || `سورة ${toArabicDigits(surahNum)}` },
+              words: pageWords,
+              text: pageWords.filter((w) => w.char_type_name === 'word').map((w) => w.text_uthmani).join(' ')
+            };
+          }).filter(Boolean);
+          const payload = { ayahs: normalized, qcfFont, isQcf: Boolean(qcfFont) };
+          state.pageCache.set(pageNumber, payload);
+          return payload;
+        }
+        try {
+          let cachedApiRes = null;
+          if ('caches' in window) {
+            const apiCache = await caches.open('ertaqi-mushaf-api-v1');
+            cachedApiRes = await apiCache.match(qApiUrl, { ignoreVary: true });
+            if (!cachedApiRes) {
+              const allKeys = await apiCache.keys();
+              const matchedKey = allKeys.find((req) => new RegExp(`/by_page/${pageNumber}(\\?|$)`).test(req.url));
+              if (matchedKey) cachedApiRes = await apiCache.match(matchedKey, { ignoreVary: true });
+            }
+          }
+          if (cachedApiRes && cachedApiRes.ok) {
+            const [qJson, qcfFont] = await Promise.all([
+              cachedApiRes.json(),
+              ensureQcfFont(pageNumber)
+            ]);
+            if (qJson && Array.isArray(qJson.verses) && qJson.verses.length > 0) {
+              return normalizeQuranComVerses(qJson, qcfFont);
+            }
+          }
+        } catch (_ce) {}
+
         try {
           const [qRes, qcfFont] = await Promise.all([
-            fetch(`https://api.quran.com/api/v4/verses/by_page/${pageNumber}?words=true&word_fields=code_v2,line_number,text_uthmani,v2_page&per_page=50`),
+            fetch(qApiUrl),
             ensureQcfFont(pageNumber)
           ]);
           if (qRes.ok) {
             const qJson = await qRes.json();
             if (qJson && Array.isArray(qJson.verses) && qJson.verses.length > 0) {
-              const normalized = qJson.verses.map((v) => {
-                const surahNum = parseInt(v.verse_key.split(':')[0], 10);
-                const pageWords = (v.words || []).filter((w) => !w.v2_page || Number(w.v2_page) === Number(pageNumber));
-                if (pageWords.length === 0) return null;
-                return {
-                  verseKey: v.verse_key,
-                  number: v.id,
-                  numberInSurah: v.verse_number,
-                  juz: v.juz_number,
-                  page: Number(pageNumber),
-                  surah: { number: surahNum, name: SURAH_NAMES[surahNum] || `سورة ${toArabicDigits(surahNum)}` },
-                  words: pageWords,
-                  text: pageWords.filter((w) => w.char_type_name === 'word').map((w) => w.text_uthmani).join(' ')
-                };
-              }).filter(Boolean);
-              const payload = { ayahs: normalized, qcfFont, isQcf: Boolean(qcfFont) };
-              state.pageCache.set(pageNumber, payload);
-              return payload;
+              return normalizeQuranComVerses(qJson, qcfFont);
             }
           }
         } catch (e) {
           // Fall through to AlQuran Cloud fallback
         }
+
 
         const url = `https://api.alquran.cloud/v1/page/${pageNumber}/quran-uthmani`;
         const response = await fetch(url);
@@ -8673,12 +8719,14 @@
       const toAr = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
 
       // Show offline banner only when installed app loses connection
-      function updateOnlineBanner() {
+            function updateOnlineBanner() {
         if (!banner) return;
         if (navigator.onLine) {
           banner.classList.add('hidden');
+          document.body.classList.remove('ertaqi-is-offline');
         } else {
           banner.classList.remove('hidden');
+          document.body.classList.add('ertaqi-is-offline');
         }
       }
       window.addEventListener('online', updateOnlineBanner);
