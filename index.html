@@ -3426,22 +3426,69 @@
         return payload;
       }
 
-      // Fetch Juz data from AlQuran Cloud API (Madinah Mushaf Uthmani)
+            const OFFLINE_JUZ_STARTS = [
+        1, 22, 42, 62, 82, 102, 121, 142, 162, 182,
+        201, 222, 242, 262, 282, 302, 322, 342, 362, 382,
+        402, 422, 442, 462, 482, 502, 522, 542, 562, 582
+      ];
+
+      async function getOfflineAyahsFromPageRange(startPage, endPage, filterFn) {
+        if (!('caches' in window)) return [];
+        const apiCache = await caches.open('ertaqi-mushaf-api-v1');
+        const byKey = new Map();
+        for (let p = startPage; p <= endPage; p++) {
+          const url = `https://api.quran.com/api/v4/verses/by_page/${p}?words=true&word_fields=code_v2,line_number,text_uthmani,v2_page&per_page=50`;
+          let res = await apiCache.match(url, { ignoreVary: true });
+          if (!res) continue;
+          const qJson = await res.json();
+          if (!qJson || !Array.isArray(qJson.verses)) continue;
+          for (const v of qJson.verses) {
+            if (!v || !v.verse_key) continue;
+            const surahNum = parseInt(v.verse_key.split(':')[0], 10);
+            const ayahWords = (v.words || []).filter((w) => w.char_type_name === 'word');
+            const text = ayahWords.map((w) => w.text_uthmani).join(' ');
+            const ayahObj = {
+              number: v.id,
+              numberInSurah: v.verse_number,
+              juz: v.juz_number,
+              page: Number(p),
+              verseKey: v.verse_key,
+              surah: { number: surahNum, name: SURAH_NAMES[surahNum] || `سورة ${toArabicDigits(surahNum)}` },
+              text
+            };
+            if (!filterFn || filterFn(ayahObj)) {
+              if (!byKey.has(v.verse_key)) byKey.set(v.verse_key, ayahObj);
+            }
+          }
+        }
+        return Array.from(byKey.values());
+      }
+
+      // Fetch Juz data from AlQuran Cloud API (with full offline fallback from cached 604 pages)
       async function fetchJuzData(juzNumber) {
         if (state.juzCache.has(juzNumber)) {
           return state.juzCache.get(juzNumber);
         }
-        const url = `${API_BASE}/${juzNumber}/quran-uthmani`;
-        const response = await fetch(url);
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        try {
+          const url = `${API_BASE}/${juzNumber}/quran-uthmani`;
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const json = await response.json();
+          if (!json || json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
+            throw new Error('بيانات غير صالحة من الخادم');
+          }
+          state.juzCache.set(juzNumber, json.data.ayahs);
+          return json.data.ayahs;
+        } catch (err) {
+          const start = Math.max(1, (OFFLINE_JUZ_STARTS[juzNumber - 1] || 1) - 1);
+          const end = juzNumber < 30 ? Math.min(604, (OFFLINE_JUZ_STARTS[juzNumber] || 604)) : 604;
+          const offlineAyahs = await getOfflineAyahsFromPageRange(start, end, (a) => Number(a.juz) === Number(juzNumber));
+          if (offlineAyahs.length > 0) {
+            state.juzCache.set(juzNumber, offlineAyahs);
+            return offlineAyahs;
+          }
+          throw err;
         }
-        const json = await response.json();
-        if (!json || json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
-          throw new Error('بيانات غير صالحة من الخادم');
-        }
-        state.juzCache.set(juzNumber, json.data.ayahs);
-        return json.data.ayahs;
       }
 
       // Fetch Hizb Quarter (Rub) data from AlQuran Cloud API
@@ -3458,31 +3505,39 @@
         return json.data.ayahs;
       }
 
-      // Fetch Surah data from AlQuran Cloud API (Madinah Mushaf Uthmani)
+      // Fetch Surah data from AlQuran Cloud API (with full offline fallback from cached 604 pages)
       async function fetchSurahData(surahNumber) {
         if (state.surahCache.has(surahNumber)) {
           return state.surahCache.get(surahNumber);
         }
-        const url = `https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`;
-        const response = await fetch(url);
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        try {
+          const url = `https://api.alquran.cloud/v1/surah/${surahNumber}/quran-uthmani`;
+          const response = await fetch(url);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const json = await response.json();
+          if (!json || json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
+            throw new Error('بيانات السورة غير صالحة');
+          }
+          const surahMeta = {
+            number: json.data.number || surahNumber,
+            name: SURAH_NAMES[surahNumber] || json.data.name || `سورة ${toArabicDigits(surahNumber)}`
+          };
+          const normalizedAyahs = json.data.ayahs.map((a) => ({
+            ...a,
+            surah: a.surah || surahMeta
+          }));
+          state.surahCache.set(surahNumber, normalizedAyahs);
+          return normalizedAyahs;
+        } catch (err) {
+          const offlineAyahs = await getOfflineAyahsFromPageRange(1, 604, (a) => Number(a.surah.number) === Number(surahNumber));
+          if (offlineAyahs.length > 0) {
+            state.surahCache.set(surahNumber, offlineAyahs);
+            return offlineAyahs;
+          }
+          throw err;
         }
-        const json = await response.json();
-        if (!json || json.code !== 200 || !json.data || !Array.isArray(json.data.ayahs)) {
-          throw new Error('بيانات السورة غير صالحة');
-        }
-        const surahMeta = {
-          number: json.data.number || surahNumber,
-          name: SURAH_NAMES[surahNumber] || json.data.name || `سورة ${toArabicDigits(surahNumber)}`
-        };
-        const normalizedAyahs = json.data.ayahs.map((a) => ({
-          ...a,
-          surah: a.surah || surahMeta
-        }));
-        state.surahCache.set(surahNumber, normalizedAyahs);
-        return normalizedAyahs;
       }
+
 
       // Generate a random question from selected Juzs + full two-page Mushaf spread
       async function generateNextQuestion() {
