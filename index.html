@@ -1451,6 +1451,47 @@
       color: #B8AA9B;
     }
   </style>
+  <style id="ertaqi-feedback-css">
+    html.dark #btn-open-feedback {
+      background: #241E1A;
+      border-color: rgba(212, 178, 125, 0.35);
+      color: #D4B27D;
+    }
+    html.dark #btn-open-feedback:hover {
+      background: #2D2520;
+    }
+    html.dark #feedback-modal-card {
+      background: #1F1A17;
+      border-color: rgba(212, 178, 125, 0.28);
+      color: #EDE6DA;
+    }
+    html.dark #feedback-modal-notice {
+      background: #2A221D;
+      border-color: rgba(212, 178, 125, 0.3);
+      color: #DEC49A;
+    }
+    html.dark #feedback-modal-card input,
+    html.dark #feedback-modal-card textarea {
+      background: #151210;
+      border-color: rgba(212, 178, 125, 0.25);
+      color: #EDE6DA;
+    }
+    html.dark #feedback-modal-card .fb-type-btn:not(.fb-active) {
+      background: #241E1A;
+      border-color: rgba(212, 178, 125, 0.25);
+      color: #C7BBAE;
+    }
+    #feedback-modal-card .fb-type-btn.fb-active {
+      background: #6B3F2A;
+      border-color: #6B3F2A;
+      color: #FFFFFF;
+    }
+    html.dark #feedback-modal-card .fb-type-btn.fb-active {
+      background: #B87B55;
+      border-color: #B87B55;
+      color: #151210;
+    }
+  </style>
 </head>
 <body class="auth-gate-locked">
   <!-- Header & Navigation (Organic Ink-Emerald Editorial Twist) -->
@@ -1752,6 +1793,19 @@
             مسح ملفات الأوفلاين المحمّلة
           </button>
         </div>
+      </div>
+
+      <!-- 3.8. الاقتراحات والإبلاغ عن المشاكل -->
+      <div class="pt-1">
+        <button id="btn-open-feedback" type="button" class="w-full flex items-center justify-between rounded-xl border border-[#A6804A]/50 bg-[#FCF9F2] px-4 py-3 text-xs font-bold text-[#6B3F2A] hover:bg-[#EFE6D2] transition">
+          <span class="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 10h8m-8 4h5m-9 6l2.5-3.5H19a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v8.5a2 2 0 002 2h.5L4 20z" />
+            </svg>
+            <span>الاقتراحات والإبلاغ عن المشاكل</span>
+          </span>
+          <span>‹</span>
+        </button>
       </div>
 
       <!-- 4. الخصوصية والبيانات المحلية -->
@@ -8957,6 +9011,173 @@
       }
 
       refreshOfflineStats();
+    })();
+  </script>
+
+  <!-- Feedback & Bug Report Modal -->
+  <div id="feedback-modal" class="hidden fixed inset-0 z-[82] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-[2px] p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="feedback-modal-title">
+    <div id="feedback-modal-card" class="w-full max-w-md flex flex-col rounded-t-3xl sm:rounded-3xl border border-[#E4DBCD] bg-[#FFFEFB] shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between bg-[#261E19] px-5 py-4 text-[#F7F3EC] border-b border-[#DEC49A]/20">
+        <h2 id="feedback-modal-title" class="text-sm font-extrabold text-[#DEC49A]">الاقتراحات والإبلاغ عن المشاكل</h2>
+        <button id="btn-close-feedback" type="button" aria-label="إغلاق النافذة" class="rounded-lg p-1.5 text-[#DEC49A] hover:bg-white/10 transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="feedback-form" class="p-5 space-y-3.5">
+        <p id="feedback-modal-notice" class="rounded-xl border border-[#DEC49A]/60 bg-[#FCF9F2] px-3.5 py-2.5 text-xs font-bold leading-relaxed text-[#6B3F2A]">
+          هذا المكان فقط اذا لديك اقتراح او مشكلة حصلت فالموقع و البلاغ/ الاقتراح يصل الى صاحب الموقع مباشرة
+        </p>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-fb-type="اقتراح" class="fb-type-btn fb-active rounded-xl border border-[#D4C6A8] bg-white px-3 py-2 text-xs font-bold transition">
+            اقتراح
+          </button>
+          <button type="button" data-fb-type="مشكلة" class="fb-type-btn rounded-xl border border-[#D4C6A8] bg-white px-3 py-2 text-xs font-bold text-[#241E1A] transition">
+            مشكلة في الموقع
+          </button>
+        </div>
+
+        <div>
+          <label for="feedback-contact" class="block text-xs font-bold text-[#6B3F2A] mb-1">اسمك أو بريدك (اختياري للرد عليك)</label>
+          <input id="feedback-contact" type="text" placeholder="مثال: أحمد — name@example.com" class="w-full rounded-xl border border-[#D4C6A8] bg-white px-3.5 py-2.5 text-xs text-[#241E1A] focus:border-[#6B3F2A] focus:outline-none" />
+        </div>
+
+        <div>
+          <label for="feedback-message" class="block text-xs font-bold text-[#6B3F2A] mb-1">تفاصيل الاقتراح أو المشكلة</label>
+          <textarea id="feedback-message" rows="4" required minlength="5" placeholder="اكتب اقتراحك أو اشرح المشكلة التي واجهتك..." class="w-full rounded-xl border border-[#D4C6A8] bg-white px-3.5 py-2.5 text-xs leading-relaxed text-[#241E1A] focus:border-[#6B3F2A] focus:outline-none resize-none"></textarea>
+        </div>
+
+        <div id="feedback-status" class="hidden rounded-xl border border-[#DEC49A] bg-[#FCF9F2] px-3 py-2 text-xs font-bold leading-relaxed text-[#522F1E]"></div>
+
+        <button id="btn-submit-feedback" type="submit" class="w-full rounded-xl bg-[#6B3F2A] px-4 py-3 text-sm font-extrabold text-white hover:bg-[#522F1E] shadow-sm transition disabled:opacity-50">
+          إرسال إلى صاحب الموقع
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // ضع بريدك الإلكتروني هنا لاستلام الاقتراحات والبلاغات مباشرة
+      const FEEDBACK_OWNER_EMAIL = 'mijrfgg@gmail.com';
+
+      const modal = document.getElementById('feedback-modal');
+      const form = document.getElementById('feedback-form');
+      const contactInput = document.getElementById('feedback-contact');
+      const msgInput = document.getElementById('feedback-message');
+      const statusBox = document.getElementById('feedback-status');
+      const submitBtn = document.getElementById('btn-submit-feedback');
+      let selectedType = 'اقتراح';
+
+      function showStatus(text) {
+        if (!statusBox) return;
+        statusBox.textContent = text;
+        statusBox.classList.remove('hidden');
+      }
+
+      function openModal() {
+        if (!modal) return;
+        if (typeof closeSettingsDrawer === 'function') closeSettingsDrawer();
+        if (statusBox) statusBox.classList.add('hidden');
+        try {
+          if (contactInput && !contactInput.value && typeof currentAuthUser !== 'undefined' && currentAuthUser && currentAuthUser.email) {
+            contactInput.value = currentAuthUser.email;
+          }
+        } catch (_e) {}
+        modal.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        if (modal) modal.classList.add('hidden');
+      }
+
+      document.addEventListener('click', (e) => {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('#btn-open-feedback')) {
+          openModal();
+          return;
+        }
+        if (t.closest('#btn-close-feedback') || t.id === 'feedback-modal') {
+          closeModal();
+          return;
+        }
+        const typeBtn = t.closest('.fb-type-btn');
+        if (typeBtn) {
+          selectedType = typeBtn.getAttribute('data-fb-type') || 'اقتراح';
+          document.querySelectorAll('.fb-type-btn').forEach((b) => b.classList.remove('fb-active'));
+          typeBtn.classList.add('fb-active');
+        }
+      });
+
+      if (form) {
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const message = (msgInput?.value || '').trim();
+          const sender = (contactInput?.value || '').trim() || 'مستخدم غير مسمّى';
+          if (message.length < 5) {
+            showStatus('يرجى كتابة تفاصيل واضحة للاقتراح أو المشكلة أولاً.');
+            return;
+          }
+
+          const subject = `[ارتقي] ${selectedType} جديد من المستخدم`;
+          const isPlaceholder = !FEEDBACK_OWNER_EMAIL || FEEDBACK_OWNER_EMAIL === 'YOUR_EMAIL@example.com';
+
+          if (isPlaceholder) {
+            showStatus('لم يتم تعيين بريد صاحب الموقع بعد في الكود (FEEDBACK_OWNER_EMAIL).');
+            return;
+          }
+
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'جارٍ الإرسال...';
+          }
+
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
+          try {
+            const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(FEEDBACK_OWNER_EMAIL)}`, {
+              method: 'POST',
+              signal: controller ? controller.signal : undefined,
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: JSON.stringify({
+                _subject: subject,
+                _captcha: 'false',
+                _template: 'table',
+                النوع: selectedType,
+                المرسل: sender,
+                الرسالة: message,
+                الصفحة: window.location.href
+              })
+            });
+            if (timeoutId) clearTimeout(timeoutId);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const data = await res.json().catch(() => ({}));
+            if (data && (data.success === false || data.success === 'false')) {
+              throw new Error(data.message || 'فشل الإرسال');
+            }
+            showStatus('تم إرسال رسالتك مباشرة إلى صاحب الموقع بنجاح. جزاك الله خيراً!');
+            if (msgInput) msgInput.value = '';
+            setTimeout(closeModal, 1600);
+          } catch (err) {
+            if (timeoutId) clearTimeout(timeoutId);
+            const msg = (err && err.name === 'AbortError')
+              ? 'انتهت مهلة الإرسال. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.'
+              : 'تعذّر إرسال الرسالة الآن. تأكد من اتصالك بالإنترنت وحاول مرة أخرى.';
+            showStatus(msg);
+          } finally {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'إرسال إلى صاحب الموقع';
+            }
+          }
+        });
+      }
     })();
   </script>
 </body>
