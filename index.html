@@ -1876,7 +1876,7 @@
               </div>
               <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <button type="button" data-amount="random" class="amount-btn rounded-xl border border-[var(--accent)] bg-[var(--accent)] px-3 py-2 text-xs font-bold text-white transition">
-                  نصف صفحة فأكثر
+                  نصف صفحة / عشوائي
                 </button>
                 <button type="button" data-amount="custom" class="amount-btn rounded-xl border border-[#D4C6A8] bg-white px-3 py-2 text-xs font-bold text-[#1D2621] hover:bg-[#EFE6D2] transition">
                   عدد آيات محدد
@@ -3682,19 +3682,22 @@
             } else {
               // For large Juz selections (e.g., full Mushaf), walk Juz by Juz & Surah by Surah without repeating a surah
               let chosenSurahAyahs = null;
+              const allEligibleSurahs = [];
+              const allJuzAyahsPool = [];
               for (let jIdx = 0; jIdx < sortedJuzs.length; jIdx++) {
                 const jNum = sortedJuzs[jIdx];
                 const juzAyahs = await fetchJuzData(jNum);
                 const surahMap = new Map();
                 juzAyahs.forEach((a) => {
                   const sNum = a.surah.number;
+                  if (sortedJuzs.length === 30 && sNum === 1) return;
+                  allJuzAyahsPool.push(a);
                   if (!surahMap.has(sNum)) surahMap.set(sNum, []);
                   surahMap.get(sNum).push(a);
                 });
                 const orderedSurahNums = Array.from(surahMap.keys()).sort((a, b) => a - b);
                 for (let sIdx = 0; sIdx < orderedSurahNums.length; sIdx++) {
                   const sNum = orderedSurahNums[sIdx];
-                  // Exclude Surah Al-Fatihah when testing the Full Quran (all 30 Juzs)
                   if (sortedJuzs.length === 30 && sNum === 1) {
                     state.sessionTestedSurahs.add(1);
                     continue;
@@ -3706,18 +3709,25 @@
                     continue;
                   }
                   const sAyahs = surahMap.get(sNum) || [];
-                  const lastEnd = state.sessionLastEndBySurah.get(sNum) || 0;
-                  const _sMaxP = state.sessionMaxPageBySurah.get(sNum) || 0;
-              const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page) && a.page > _sMaxP);
+                  const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page));
                   if (hasRemaining) {
-                    randomJuz = jNum;
-                    chosenSurahAyahs = sAyahs;
-                    break;
+                    const hasFreshCooldown = sAyahs.some((a) => !state.prevSessionPages.has(a.page));
+                    allEligibleSurahs.push({ jNum, sNum, sAyahs, hasFreshCooldown });
                   } else {
                     state.sessionTestedSurahs.add(sNum);
                   }
                 }
-                if (chosenSurahAyahs) break;
+              }
+              if (allEligibleSurahs.length > 0) {
+                const freshSurahs = allEligibleSurahs.filter((item) => item.hasFreshCooldown);
+                const pickFrom = freshSurahs.length > 0 ? freshSurahs : allEligibleSurahs;
+                const picked = pickFrom[Math.floor(nextRand() * pickFrom.length)];
+                randomJuz = picked.jNum;
+                chosenSurahAyahs = picked.sAyahs;
+                // In page/spread mode, expose ALL pages of the selected Juzs so the quiz never terminates after 1 surah's pages!
+                if (state.amountMode === 'page' || state.amountMode === 'spread') {
+                  chosenSurahAyahs = allJuzAyahsPool;
+                }
               }
               if (!chosenSurahAyahs) {
                 els.qLoading.classList.add('hidden');
@@ -3741,7 +3751,7 @@
             const allPagesInPool = Array.from(new Set(ayahs.map((a) => a.page))).filter((p) => p < 604);
             const freshJoinPages = allPagesInPool.filter((p) => !state.sessionTestedPages.has(p));
             const pagesInPool = freshJoinPages.length > 0 ? freshJoinPages : allPagesInPool;
-            const chosenP = pagesInPool.length > 0 ? pagesInPool[0] : ayahs[0].page;
+            const chosenP = pagesInPool.length > 0 ? pagesInPool[Math.floor(nextRand() * pagesInPool.length)] : ayahs[0].page;
             state.sessionTestedPages.add(chosenP);
             const [p1, p2] = await Promise.all([fetchPageData(chosenP), fetchPageData(Math.min(604, chosenP + 1))]);
             const tail = (p1.ayahs || []).slice(-2);
@@ -3762,7 +3772,7 @@
 
           if (state.amountMode === 'page' || state.amountMode === 'spread') {
             const pagesInJuz = Array.from(new Set(ayahs.map((a) => a.page)));
-            const freshSessionPages = pagesInJuz.filter((p) => !state.sessionTestedPages.has(p) && p > (state.sessionMaxPageOverall || 0));
+            const freshSessionPages = pagesInJuz.filter((p) => !state.sessionTestedPages.has(p));
             if (pagesInJuz.length > 1 && freshSessionPages.length === 0) {
               els.qLoading.classList.add('hidden');
               els.btnNextQuestion.disabled = false;
@@ -3770,10 +3780,12 @@
               finishSession();
               return;
             }
-            const freshPages = freshSessionPages.filter((p) => !state.usedQuestionKeys.has(`page:${p}`) && `page:${p}` !== state.lastAskedKey);
-            const pagePool = freshPages.length > 0 ? freshPages : freshSessionPages;
+            const notPrevSessionPages = freshSessionPages.filter((p) => !state.prevSessionPages.has(p));
+            const cooldownPages = notPrevSessionPages.length > 0 ? notPrevSessionPages : freshSessionPages;
+            const freshPages = cooldownPages.filter((p) => !state.usedQuestionKeys.has(`page:${p}`) && `page:${p}` !== state.lastAskedKey);
+            const pagePool = freshPages.length > 0 ? freshPages : cooldownPages;
             const finalPagePool = pagePool.length > 0 ? pagePool : pagesInJuz;
-            const chosenPage = finalPagePool[0];
+            const chosenPage = finalPagePool[Math.floor(nextRand() * finalPagePool.length)];
             state.sessionTestedPages.add(chosenPage);
             markQuestionAsUsed(`page:${chosenPage}`);
             let rightPageNum, leftPageNum;
@@ -4044,8 +4056,7 @@
             const cooldownPool = notInPrevSession.length > 0 ? notInPrevSession : usable;
             const atOrAfterCooldown = cooldownPool.filter((e) => sourceAyahs[e.index].page >= targetPage);
             const finalWin = atOrAfterCooldown.length > 0 ? atOrAfterCooldown : cooldownPool;
-            const finalStartP = sourceAyahs[finalWin[0].index].page;
-            const finalNarrow = finalWin.filter((e) => sourceAyahs[e.index].page <= finalStartP + 1);
+            const finalNarrow = finalWin;
             // Filter candidates with at least 3 contiguous uncovered ayahs ahead (prevents 1–2 ayah questions)
             const hasEnoughContig = (e) => {
               let c = 0;
