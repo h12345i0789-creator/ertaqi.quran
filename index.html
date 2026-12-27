@@ -3622,7 +3622,7 @@
               }
               const lastEnd = state.sessionLastEndBySurah.get(sNum) || 0;
               const _sMaxP = state.sessionMaxPageBySurah.get(sNum) || 0;
-              const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page) && a.page > _sMaxP);
+              const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page));
               if (hasRemaining) {
                 chosenSurahAyahs = sAyahs;
                 break;
@@ -3650,31 +3650,35 @@
                 if (!surahMap.has(sNum)) surahMap.set(sNum, []);
                 surahMap.get(sNum).push(a);
               });
-              const orderedSurahNums = Array.from(surahMap.keys()).sort((a, b) => a - b);
-              let chosenSurahAyahs = null;
-              for (let i = 0; i < orderedSurahNums.length; i++) {
-                const sNum = orderedSurahNums[i];
+              const eligibleSmall = [];
+              for (const [sNum, sAyahs] of surahMap.entries()) {
                 if (state.sessionTestedSurahs.has(sNum)) continue;
                 const askedCnt = state.sessionSurahAskedCount.get(sNum) || 0;
                 if (state.questionsPerSurahInJuz > 0 && askedCnt >= state.questionsPerSurahInJuz) {
                   state.sessionTestedSurahs.add(sNum);
                   continue;
                 }
-                const sAyahs = surahMap.get(sNum) || [];
-                const lastEnd = state.sessionLastEndBySurah.get(sNum) || 0;
-                const _sMaxP = state.sessionMaxPageBySurah.get(sNum) || 0;
-              const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page) && a.page > _sMaxP);
+                const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page));
                 if (hasRemaining) {
-                  chosenSurahAyahs = sAyahs;
-                  break;
+                  const hasFreshCooldown = sAyahs.some((a) => !state.prevSessionPages.has(a.page));
+                  eligibleSmall.push({ sNum, sAyahs, hasFreshCooldown });
                 } else {
                   state.sessionTestedSurahs.add(sNum);
                 }
               }
+              let chosenSurahAyahs = null;
+              if (state.amountMode === 'page' || state.amountMode === 'spread') {
+                const hasAnyFreshPage = allJuzAyahs.some((a) => !state.sessionTestedPages.has(a.page));
+                if (hasAnyFreshPage) chosenSurahAyahs = allJuzAyahs;
+              } else if (eligibleSmall.length > 0) {
+                const freshSmall = eligibleSmall.filter((item) => item.hasFreshCooldown);
+                const pickFrom = freshSmall.length > 0 ? freshSmall : eligibleSmall;
+                chosenSurahAyahs = pickFrom[Math.floor(nextRand() * pickFrom.length)].sAyahs;
+              }
               if (!chosenSurahAyahs) {
                 els.qLoading.classList.add('hidden');
                 els.btnNextQuestion.disabled = false;
-                showToast('أتممت اختبار جميع سور النطاق المختار بالتدريج في هذه الجلسة! ابدأ جلسة جديدة للإعادة.', 'info');
+                showToast('أتممت اختبار جميع سور وصفحات النطاق المختار في هذه الجلسة! ابدأ جلسة جديدة للإعادة.', 'info');
                 finishSession();
                 return;
               }
@@ -3822,13 +3826,10 @@
           // Strictly forward-only page progression: once a page is tested, NEVER return to it or any earlier page
           const activeSurahNum = ayahs[0] && ayahs[0].surah && ayahs[0].surah.number;
           const allSameSurah = activeSurahNum && ayahs.every((a) => a.surah && a.surah.number === activeSurahNum);
-          const minAllowedPage = allSameSurah
-            ? (state.sessionMaxPageBySurah.get(activeSurahNum) || 0)
-            : (state.sessionMaxPageOverall || 0);
+          const minAllowedPage = 0;
           let workingAyahs = ayahs.filter((a) =>
             !state.sessionCoveredAyahs.has(`${a.surah.number}:${a.numberInSurah}`) &&
-            (!state.sessionTestedPages.has(a.page)) &&
-            (a.page > minAllowedPage)
+            (!state.sessionTestedPages.has(a.page))
           );
           if (workingAyahs.length === 0 && allSameSurah && minAllowedPage > 0) {
             state.sessionTestedSurahs.add(activeSurahNum);
@@ -4039,24 +4040,17 @@
             // Enforce clear non-adjacent gap from previous range
             const spacedForward = forwardOrdered.filter((e) => {
               const aObj = sourceAyahs[e.index];
-              return aObj.page > minAllowedPage && getMinDistFromAsked(aObj.numberInSurah) >= minGapAyahs;
+              return getMinDistFromAsked(aObj.numberInSurah) >= minGapAyahs;
             });
             const usable = spacedForward.length > 0 ? spacedForward : forwardOrdered;
             // Pick closest candidate AT OR AFTER targetPage so 3 questions hit start, middle, and end in strict ascending order
-            const atOrAfterTarget = usable.filter((e) => sourceAyahs[e.index].page >= targetPage);
-            const windowPool = atOrAfterTarget.length > 0 ? atOrAfterTarget : usable;
-            const winStartP = sourceAyahs[windowPool[0].index].page;
-            const narrowWin = windowPool.filter((e) => sourceAyahs[e.index].page <= winStartP + 1);
-            // Rule 3: Avoid ayahs/pages asked in the immediately preceding session (allows reuse after >1 session)
             const notInPrevSession = usable.filter((e) => {
               const aObj = sourceAyahs[e.index];
               const vKey = `${aObj.surah.number}:${aObj.numberInSurah}`;
               return !state.prevSessionAyahs.has(vKey) && !state.prevSessionPages.has(aObj.page);
             });
             const cooldownPool = notInPrevSession.length > 0 ? notInPrevSession : usable;
-            const atOrAfterCooldown = cooldownPool.filter((e) => sourceAyahs[e.index].page >= targetPage);
-            const finalWin = atOrAfterCooldown.length > 0 ? atOrAfterCooldown : cooldownPool;
-            const finalNarrow = finalWin;
+            const finalNarrow = cooldownPool;
             // Filter candidates with at least 3 contiguous uncovered ayahs ahead (prevents 1–2 ayah questions)
             const hasEnoughContig = (e) => {
               let c = 0;
