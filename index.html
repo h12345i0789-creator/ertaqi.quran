@@ -9061,7 +9061,7 @@
   <script>
     (function () {
       // ضع بريدك الإلكتروني هنا لاستلام الاقتراحات والبلاغات مباشرة
-      const FEEDBACK_OWNER_EMAIL = 'mijrfgg@gmail.com';
+      const WEB3FORMS_ACCESS_KEY = '147eaeff-6d10-41d1-8d59-6a46a6810a8a';
 
       const modal = document.getElementById('feedback-modal');
       const form = document.getElementById('feedback-form');
@@ -9123,10 +9123,8 @@
           }
 
           const subject = `[ارتقي] ${selectedType} جديد من المستخدم`;
-          const isPlaceholder = !FEEDBACK_OWNER_EMAIL || FEEDBACK_OWNER_EMAIL === 'YOUR_EMAIL@example.com';
-
-          if (isPlaceholder) {
-            showStatus('لم يتم تعيين بريد صاحب الموقع بعد في الكود (FEEDBACK_OWNER_EMAIL).');
+          if (!WEB3FORMS_ACCESS_KEY) {
+            showStatus('لم يتم تعيين مفتاح الإرسال بعد.');
             return;
           }
 
@@ -9136,9 +9134,9 @@
           }
 
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-          const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
+          const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
           try {
-            const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(FEEDBACK_OWNER_EMAIL)}`, {
+            const res = await fetch('https://api.web3forms.com/submit', {
               method: 'POST',
               signal: controller ? controller.signal : undefined,
               headers: {
@@ -9146,12 +9144,12 @@
                 'Accept': 'application/json'
               },
               body: JSON.stringify({
-                _subject: subject,
-                _captcha: 'false',
-                _template: 'table',
+                access_key: WEB3FORMS_ACCESS_KEY,
+                subject: subject,
+                from_name: 'تطبيق ارتقي',
                 النوع: selectedType,
                 المرسل: sender,
-                الرسالة: message,
+                message: message,
                 الصفحة: window.location.href
               })
             });
