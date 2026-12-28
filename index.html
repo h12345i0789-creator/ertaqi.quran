@@ -3718,11 +3718,23 @@
             await buildSpreadQuestion(firstW.juz || ws.juz || 1, selectedWeakAyahs, rightPageNum, leftPageNum, rightPayload, leftPayload, wRangeLabel, 'context');
             return;
           } else if (state.sessionScope === 'surah' && state.sessionSurahs.length > 0) {
-            // Evenly distribute questions across ALL selected surahs (round-robin by lowest asked count)
-            // and enforce strict forward-only progression inside each surah (never jump back to ayah 1).
-            const eligibleSurahs = [];
-            for (let i = 0; i < state.sessionSurahs.length; i++) {
-              const sNum = state.sessionSurahs[i];
+            // Sequential Mushaf order: finish Surah 1's balanced quota strictly forward, THEN move to Surah 2, etc.
+            // Example: 10 questions across Maryam -> Taha -> Al-Anbiya = 4 consecutive in Maryam, 3 in Taha, 3 in Al-Anbiya.
+            const orderedSurahs = [...state.sessionSurahs].sort((a, b) => a - b);
+            const totalLimit = state.questionLimit > 0 ? state.questionLimit : 0;
+            const nSurahs = orderedSurahs.length;
+            const quotaMap = new Map();
+            if (totalLimit > 0 && nSurahs > 0) {
+              const baseQ = Math.floor(totalLimit / nSurahs);
+              const remQ = totalLimit % nSurahs;
+              orderedSurahs.forEach((sn, idx) => {
+                quotaMap.set(sn, baseQ + (idx < remQ ? 1 : 0));
+              });
+            }
+            let chosenSurahAyahs = null;
+            let fallbackSurahAyahs = null;
+            for (let i = 0; i < orderedSurahs.length; i++) {
+              const sNum = orderedSurahs[i];
               if (state.sessionTestedSurahs.has(sNum)) continue;
               const sAyahs = await fetchSurahData(sNum);
               if (!sAyahs || sAyahs.length === 0) {
@@ -3734,33 +3746,38 @@
                 if (lastEnd > 0 && a.numberInSurah <= lastEnd) return false;
                 return !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`);
               });
-              if (hasRemaining) {
-                eligibleSurahs.push({
-                  sNum,
-                  sAyahs,
-                  askedCnt: state.sessionSurahAskedCount.get(sNum) || 0,
-                  orderIdx: i
-                });
-              } else {
+              if (!hasRemaining) {
                 state.sessionTestedSurahs.add(sNum);
+                continue;
               }
+              if (!fallbackSurahAyahs) fallbackSurahAyahs = sAyahs;
+              const askedCnt = state.sessionSurahAskedCount.get(sNum) || 0;
+              const quota = quotaMap.has(sNum) ? quotaMap.get(sNum) : 0;
+              if (totalLimit > 0 && quota === 0) {
+                continue;
+              }
+              if (totalLimit > 0 && askedCnt >= quota) {
+                continue;
+              }
+              chosenSurahAyahs = sAyahs;
+              break;
             }
-            if (eligibleSurahs.length === 0) {
+            // If every surah hit its quota (or had 0 quota) while questionLimit not yet reached (e.g. an earlier surah ended early),
+            // continue strictly in order with the first surah that still has forward ayahs remaining.
+            if (!chosenSurahAyahs && fallbackSurahAyahs) {
+              chosenSurahAyahs = fallbackSurahAyahs;
+            }
+            if (!chosenSurahAyahs) {
               els.qLoading.classList.add('hidden');
               els.btnNextQuestion.disabled = false;
               const doneMsg = state.sessionSurahs.length === 1
                 ? 'أتممت اختبار السورة حتى نهايتها! ابدأ جلسة جديدة للإعادة.'
-                : 'أتممت اختبار جميع السور المختارة حتى نهايتها بدون رجوع للبداية! ابدأ جلسة جديدة للإعادة.';
+                : 'أتممت اختبار جميع السور المختارة بالترتيب حتى نهايتها بدون رجوع للبداية! ابدأ جلسة جديدة للإعادة.';
               showToast(doneMsg, 'info');
               finishSession();
               return;
             }
-            // Pick the eligible surah with the fewest questions asked so far (balances e.g. 10 Qs across 3 surahs -> 4/3/3)
-            eligibleSurahs.sort((a, b) => {
-              if (a.askedCnt !== b.askedCnt) return a.askedCnt - b.askedCnt;
-              return a.orderIdx - b.orderIdx;
-            });
-            ayahs = eligibleSurahs[0].sAyahs;
+            ayahs = chosenSurahAyahs;
             randomJuz = ayahs[0].juz || 1;
           } else {
             // Ordered by Surah across the selected Juzs (ascending Juz -> ascending Surah, NO repeating surah in same session)
@@ -3794,11 +3811,32 @@
                 const hasAnyFreshPage = allJuzAyahs.some((a) => !state.sessionTestedPages.has(a.page));
                 if (hasAnyFreshPage) chosenSurahAyahs = allJuzAyahs;
               } else if (eligibleSmall.length > 0) {
-                const minAskedSmall = eligibleSmall.reduce((m, item) => Math.min(m, state.sessionSurahAskedCount.get(item.sNum) || 0), Infinity);
-                const balancedSmall = eligibleSmall.filter((item) => (state.sessionSurahAskedCount.get(item.sNum) || 0) <= minAskedSmall);
-                const freshSmall = balancedSmall.filter((item) => item.hasFreshCooldown);
-                const pickFrom = freshSmall.length > 0 ? freshSmall : balancedSmall;
-                chosenSurahAyahs = pickFrom[Math.floor(nextRand() * pickFrom.length)].sAyahs;
+                const orderedSmall = [...eligibleSmall].sort((a, b) => a.sNum - b.sNum);
+                const totalLimitJuz = state.questionLimit > 0 ? state.questionLimit : 0;
+                const qpsOverride = state.questionsPerSurahInJuz > 0 ? state.questionsPerSurahInJuz : 0;
+                if (qpsOverride > 0) {
+                  // Finish each surah's qpsOverride questions sequentially in Mushaf order
+                  chosenSurahAyahs = orderedSmall[0].sAyahs;
+                } else if (totalLimitJuz > 0) {
+                  // Balanced sequential quota across ALL surahs in the selected Juz(s) in ascending order
+                  const allSurahNums = Array.from(surahMap.keys()).sort((a, b) => a - b);
+                  const nS = allSurahNums.length;
+                  const baseQ = Math.floor(totalLimitJuz / nS);
+                  const remQ = totalLimitJuz % nS;
+                  const quotaJuzMap = new Map();
+                  allSurahNums.forEach((sn, idx) => {
+                    quotaJuzMap.set(sn, baseQ + (idx < remQ ? 1 : 0));
+                  });
+                  const nextUnderQuota = orderedSmall.find((item) => {
+                    const askedCnt = state.sessionSurahAskedCount.get(item.sNum) || 0;
+                    const qTarget = quotaJuzMap.get(item.sNum) || 0;
+                    return qTarget > 0 && askedCnt < qTarget;
+                  });
+                  chosenSurahAyahs = (nextUnderQuota || orderedSmall[0]).sAyahs;
+                } else {
+                  // Unlimited: finish Surah 1 forward before advancing to Surah 2
+                  chosenSurahAyahs = orderedSmall[0].sAyahs;
+                }
               }
               if (!chosenSurahAyahs) {
                 els.qLoading.classList.add('hidden');
@@ -4156,11 +4194,14 @@
           // Rules 1 & 2: Strictly ascending forward order + balanced wide gaps (start -> middle -> end, NEVER adjacent)
           if (variedPool.length > 0) {
             const qIndexInSurah = priorRanges.length;
+            const perSurahEst = (state.questionLimit > 0 && state.sessionScope === 'surah' && state.sessionSurahs.length > 0)
+              ? Math.max(1, Math.ceil(state.questionLimit / state.sessionSurahs.length))
+              : 0;
             const totalTargets = Math.max(
               2,
               state.questionsPerSurahInJuz > 0
                 ? state.questionsPerSurahInJuz
-                : (state.questionLimit > 0 && state.sessionSurahs.length <= 1 ? state.questionLimit : 3)
+                : (perSurahEst > 0 ? perSurahEst : (state.questionLimit > 0 && state.sessionSurahs.length <= 1 ? state.questionLimit : 3))
             );
             const allPagesArr = Array.from(new Set(ayahs.map((a) => a.page))).sort((a, b) => a - b);
             const firstP = allPagesArr[0] || 1;
