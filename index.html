@@ -1011,22 +1011,41 @@
       }
       body.active-test-frame #active-toolbar-row {
         width: 100%;
-        flex-wrap: nowrap !important;
-        gap: 6px !important;
+        max-width: 100%;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 5px !important;
+        box-sizing: border-box;
       }
       body.active-test-frame #active-toolbar-row #select-reciter {
-        flex: 1 1 auto;
-        min-width: 96px;
-        padding: 6px 8px !important;
-        font-size: 11.5px !important;
+        flex: 1 1 92px;
+        min-width: 0;
+        max-width: 100%;
+        padding: 5px 7px !important;
+        font-size: 11px !important;
         border-radius: 10px !important;
       }
+      body.active-test-frame #active-toolbar-row #audio-control-group {
+        max-width: 100%;
+        flex: 0 1 auto;
+      }
       body.active-test-frame #active-toolbar-row button {
-        padding: 6px 10px !important;
-        font-size: 11.5px !important;
+        padding: 5px 8px !important;
+        font-size: 10.5px !important;
+        line-height: 1.25 !important;
         white-space: nowrap;
-        flex-shrink: 0;
+        flex-shrink: 1;
+        max-width: 100%;
         border-radius: 10px !important;
+      }
+      body.active-test-frame #active-toolbar-row #btn-prompt-mode {
+        padding: 5px 9px !important;
+        font-size: 10.5px !important;
+        line-height: 1.25 !important;
+        max-width: 100%;
+        flex: 0 1 auto !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       body.active-test-frame #audio-playing-status {
         flex: 0 0 auto;
@@ -2115,7 +2134,7 @@
                   </button>
                 </div>
               </div>
-              <button id="btn-prompt-mode" type="button" class="rounded-xl border border-[#B08531] bg-[#FCF9F2] px-3 py-2 text-xs font-bold text-[#78350F] hover:bg-[#EFE6D2] transition">
+              <button id="btn-prompt-mode" type="button" class="max-w-full shrink rounded-xl border border-[#B08531] bg-[#FCF9F2] px-2.5 py-1.5 text-[11px] leading-tight font-bold text-[#78350F] hover:bg-[#EFE6D2] transition whitespace-nowrap">
                 <span id="prompt-mode-label">إظهار بقية الآيات</span>
               </button>
             </div>
@@ -3699,7 +3718,9 @@
             await buildSpreadQuestion(firstW.juz || ws.juz || 1, selectedWeakAyahs, rightPageNum, leftPageNum, rightPayload, leftPayload, wRangeLabel, 'context');
             return;
           } else if (state.sessionScope === 'surah' && state.sessionSurahs.length > 0) {
-            let chosenSurahAyahs = null;
+            // Evenly distribute questions across ALL selected surahs (round-robin by lowest asked count)
+            // and enforce strict forward-only progression inside each surah (never jump back to ayah 1).
+            const eligibleSurahs = [];
             for (let i = 0; i < state.sessionSurahs.length; i++) {
               const sNum = state.sessionSurahs[i];
               if (state.sessionTestedSurahs.has(sNum)) continue;
@@ -3709,23 +3730,37 @@
                 continue;
               }
               const lastEnd = state.sessionLastEndBySurah.get(sNum) || 0;
-              const _sMaxP = state.sessionMaxPageBySurah.get(sNum) || 0;
-              const hasRemaining = sAyahs.some((a) => !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`) && !state.sessionTestedPages.has(a.page));
+              const hasRemaining = sAyahs.some((a) => {
+                if (lastEnd > 0 && a.numberInSurah <= lastEnd) return false;
+                return !state.sessionCoveredAyahs.has(`${sNum}:${a.numberInSurah}`);
+              });
               if (hasRemaining) {
-                chosenSurahAyahs = sAyahs;
-                break;
+                eligibleSurahs.push({
+                  sNum,
+                  sAyahs,
+                  askedCnt: state.sessionSurahAskedCount.get(sNum) || 0,
+                  orderIdx: i
+                });
               } else {
                 state.sessionTestedSurahs.add(sNum);
               }
             }
-            if (!chosenSurahAyahs) {
+            if (eligibleSurahs.length === 0) {
               els.qLoading.classList.add('hidden');
               els.btnNextQuestion.disabled = false;
-              showToast('أتممت اختبار جميع السور المختارة بالتدريج في هذه الجلسة بدون تكرار! ابدأ جلسة جديدة للإعادة.', 'info');
+              const doneMsg = state.sessionSurahs.length === 1
+                ? 'أتممت اختبار السورة حتى نهايتها! ابدأ جلسة جديدة للإعادة.'
+                : 'أتممت اختبار جميع السور المختارة حتى نهايتها بدون رجوع للبداية! ابدأ جلسة جديدة للإعادة.';
+              showToast(doneMsg, 'info');
               finishSession();
               return;
             }
-            ayahs = chosenSurahAyahs;
+            // Pick the eligible surah with the fewest questions asked so far (balances e.g. 10 Qs across 3 surahs -> 4/3/3)
+            eligibleSurahs.sort((a, b) => {
+              if (a.askedCnt !== b.askedCnt) return a.askedCnt - b.askedCnt;
+              return a.orderIdx - b.orderIdx;
+            });
+            ayahs = eligibleSurahs[0].sAyahs;
             randomJuz = ayahs[0].juz || 1;
           } else {
             // Ordered by Surah across the selected Juzs (ascending Juz -> ascending Surah, NO repeating surah in same session)
@@ -3759,8 +3794,10 @@
                 const hasAnyFreshPage = allJuzAyahs.some((a) => !state.sessionTestedPages.has(a.page));
                 if (hasAnyFreshPage) chosenSurahAyahs = allJuzAyahs;
               } else if (eligibleSmall.length > 0) {
-                const freshSmall = eligibleSmall.filter((item) => item.hasFreshCooldown);
-                const pickFrom = freshSmall.length > 0 ? freshSmall : eligibleSmall;
+                const minAskedSmall = eligibleSmall.reduce((m, item) => Math.min(m, state.sessionSurahAskedCount.get(item.sNum) || 0), Infinity);
+                const balancedSmall = eligibleSmall.filter((item) => (state.sessionSurahAskedCount.get(item.sNum) || 0) <= minAskedSmall);
+                const freshSmall = balancedSmall.filter((item) => item.hasFreshCooldown);
+                const pickFrom = freshSmall.length > 0 ? freshSmall : balancedSmall;
                 chosenSurahAyahs = pickFrom[Math.floor(nextRand() * pickFrom.length)].sAyahs;
               }
               if (!chosenSurahAyahs) {
@@ -3811,8 +3848,10 @@
                 }
               }
               if (allEligibleSurahs.length > 0) {
-                const freshSurahs = allEligibleSurahs.filter((item) => item.hasFreshCooldown);
-                const pickFrom = freshSurahs.length > 0 ? freshSurahs : allEligibleSurahs;
+                const minAskedLarge = allEligibleSurahs.reduce((m, item) => Math.min(m, state.sessionSurahAskedCount.get(item.sNum) || 0), Infinity);
+                const balancedLarge = allEligibleSurahs.filter((item) => (state.sessionSurahAskedCount.get(item.sNum) || 0) <= minAskedLarge);
+                const freshSurahs = balancedLarge.filter((item) => item.hasFreshCooldown);
+                const pickFrom = freshSurahs.length > 0 ? freshSurahs : balancedLarge;
                 const picked = pickFrom[Math.floor(nextRand() * pickFrom.length)];
                 randomJuz = picked.jNum;
                 chosenSurahAyahs = picked.sAyahs;
@@ -3911,28 +3950,38 @@
             ? Math.max(7, Math.min(40, parseInt(els.inputCustomAyahs.value, 10) || 10))
             : null;
 
-          // Strictly forward-only page progression: once a page is tested, NEVER return to it or any earlier page
+          // Strictly forward-only progression per surah: once asked from e.g. the middle of a surah,
+          // NEVER jump back to the beginning of that surah. When the surah ends, stop (or move to next surah).
           const activeSurahNum = ayahs[0] && ayahs[0].surah && ayahs[0].surah.number;
           const allSameSurah = activeSurahNum && ayahs.every((a) => a.surah && a.surah.number === activeSurahNum);
-          const minAllowedPage = 0;
-          let workingAyahs = ayahs.filter((a) =>
-            !state.sessionCoveredAyahs.has(`${a.surah.number}:${a.numberInSurah}`) &&
-            (!state.sessionTestedPages.has(a.page))
-          );
-          if (workingAyahs.length === 0 && allSameSurah && minAllowedPage > 0) {
+          const surahLastEnd = allSameSurah ? (state.sessionLastEndBySurah.get(activeSurahNum) || 0) : 0;
+          let workingAyahs = ayahs.filter((a) => {
+            if (allSameSurah && surahLastEnd > 0 && a.numberInSurah <= surahLastEnd) return false;
+            return !state.sessionCoveredAyahs.has(`${a.surah.number}:${a.numberInSurah}`) && (!state.sessionTestedPages.has(a.page));
+          });
+          if (workingAyahs.length === 0 && allSameSurah) {
+            // Try remaining uncovered ayahs strictly AFTER surahLastEnd (even on a shared page)
+            workingAyahs = ayahs.filter((a) =>
+              (surahLastEnd === 0 || a.numberInSurah > surahLastEnd) &&
+              !state.sessionCoveredAyahs.has(`${a.surah.number}:${a.numberInSurah}`)
+            );
+          }
+          if (workingAyahs.length === 0 && allSameSurah && surahLastEnd > 0) {
             state.sessionTestedSurahs.add(activeSurahNum);
-            const hasMoreSurahs = (state.sessionSurahs || []).some((s) => !state.sessionTestedSurahs.has(s));
+            const hasMoreSurahs = state.sessionScope === 'surah'
+              ? (state.sessionSurahs || []).some((s) => !state.sessionTestedSurahs.has(s))
+              : false;
             if (hasMoreSurahs) {
               generateNextQuestion();
               return;
             }
             els.qLoading.classList.add('hidden');
             els.btnNextQuestion.disabled = false;
-            showToast('أتممت اختبار جميع الصفحات في هذا النطاق بالترتيب!', 'info');
+            showToast('أتممت اختبار السورة حتى نهايتها بدون رجوع للبداية!', 'info');
             finishSession();
             return;
           }
-          if (workingAyahs.length === 0) {
+          if (workingAyahs.length === 0 && !allSameSurah) {
             workingAyahs = ayahs.filter((a) => !state.sessionCoveredAyahs.has(`${a.surah.number}:${a.numberInSurah}`));
           }
           const sourceAyahs = workingAyahs.length > 0 ? workingAyahs : ayahs;
@@ -4360,6 +4409,7 @@
           ayahCount: selectedAyahs.length,
           words: [],
           wordMap: new Map(), // key: "verseKey:wordIdx" -> wordObj (persists across page turns)
+          promptSpreadState: new Map(),
           undoStack: []
         };
 
@@ -4527,7 +4577,26 @@
             fetchPageData(newRight),
             newLeft ? fetchPageData(newLeft) : Promise.resolve({ ayahs: [], qcfFont: null, isQcf: false })
           ]);
+          // Save current spread's reveal progress before switching pages
+          if (!q.promptSpreadState) q.promptSpreadState = new Map();
+          const prevSpreadKey = `${q.rightPageNum || 0}:${q.leftPageNum || 0}`;
+          q.promptSpreadState.set(prevSpreadKey, {
+            step: typeof q.promptRevealStep === 'number' ? q.promptRevealStep : 0,
+            wordOffset: typeof q.promptWordOffset === 'number' ? q.promptWordOffset : 0
+          });
           populateSpreadEntries(newRight, newLeft, rightPayload, leftPayload);
+          const nextSpreadKey = `${newRight || 0}:${newLeft || 0}`;
+          const savedNext = q.promptSpreadState.get(nextSpreadKey);
+          if (savedNext) {
+            q.promptRevealStep = savedNext.step;
+            q.promptWordOffset = savedNext.wordOffset;
+          } else {
+            // New continuation spread (e.g., turning from page 319 to 320): start fresh at top of new spread
+            q.promptRevealStep = 0;
+            q.promptWordOffset = 0;
+          }
+          if (typeof recomputePromptVisibleIds === 'function') recomputePromptVisibleIds();
+          if (typeof updatePromptModeButtonUI === 'function') updatePromptModeButtonUI();
           renderWords();
         } catch (err) {
           showToast('تعذّر تحميل الصفحة، تحقق من الاتصال بالإنترنت.', 'error');
@@ -5632,6 +5701,12 @@
         const visibleEndKeys = new Set();
         let allRevealed = false;
 
+        // Support multi-page continuation (e.g., question starts on p.319 and user turns to p.320-321):
+        const spreadMinPage = Math.min(q.rightPageNum || 999, q.leftPageNum || 999);
+        const isContinuationSpread = startIdx < 0 && allEntries.length > 0 && spreadMinPage > (q.page || 0);
+        if (isContinuationSpread) {
+          startIdx = 0;
+        }
         if (startIdx >= 0) {
           // 1. If the question starts mid-page, keep all ayahs BEFORE the start ayah visible!
           for (let i = 0; i < startIdx; i++) {
@@ -5656,9 +5731,10 @@
           if (startEntry && startEntry.ayah) {
             const realWords = (startEntry.wordItems || []).filter((w) => !w.isEnd && w.id);
             if (q.promptRevealStep === 0) {
-              const targetCount = Math.min(realWords.length, 3 + q.promptWordOffset);
+              const baseLead = isContinuationSpread ? 0 : 3;
+              const targetCount = Math.min(realWords.length, baseLead + q.promptWordOffset);
               realWords.slice(0, targetCount).forEach((w) => visibleIds.add(w.id));
-              realWords.slice(0, 3).forEach((w) => leadIds.add(w.id));
+              if (baseLead > 0) realWords.slice(0, baseLead).forEach((w) => leadIds.add(w.id));
               // Auto-advance to full start ayah when the user reveals its final word
               if (q.promptWordOffset > 0 && targetCount >= realWords.length) {
                 const sKey = `${startEntry.ayah.surah.number}:${startEntry.ayah.numberInSurah}`;
@@ -5790,7 +5866,9 @@
       }
 
       function verifyAndRecordRevealMismatch(q, mode, prevVisibleIds, prevVisibleEndKeys) {
-        if (!q) return false;
+        // Disabled intentionally: Next Word / Next Ayah must NEVER record errors.
+        // Errors are counted ONLY on explicit double-tap on a word (single tap = warning).
+        return false;
         ensureRevealVerificationSnapshots(q);
         let recorded = false;
         const allEntries = [...(q.rightEntries || []), ...(q.leftEntries || [])];
@@ -5881,6 +5959,7 @@
         if (state.isPromptMode) {
           q.promptRevealStep = 0;
           q.promptWordOffset = 0;
+          q.promptSpreadState = new Map();
           q.revealCheckedWords = new Set();
           q.revealCheckedAyahs = new Set();
           if (state.isTextMasked) {
@@ -5908,7 +5987,6 @@
           const prevVisibleEndKeys = new Set(q.promptVisibleEndKeys || []);
           q.promptWordOffset = (typeof q.promptWordOffset === 'number' ? q.promptWordOffset : 0) + 1;
           recomputePromptVisibleIds();
-          verifyAndRecordRevealMismatch(q, 'word', prevVisibleIds, prevVisibleEndKeys);
           if (q.promptLastRevealedSide === 'left') {
             setMobileActivePage('left');
           } else {
@@ -5929,7 +6007,6 @@
           q.promptRevealStep = (typeof q.promptRevealStep === 'number' ? q.promptRevealStep : 0) + 1;
           q.promptWordOffset = 0;
           recomputePromptVisibleIds();
-          verifyAndRecordRevealMismatch(q, 'ayah', prevVisibleIds, prevVisibleEndKeys);
           if (q.promptLastRevealedSide === 'left') {
             setMobileActivePage('left');
           } else {
