@@ -1452,44 +1452,78 @@
     }
   </style>
   <style id="ertaqi-feedback-css">
+    #feedback-modal-card .fb-type-btn.fb-active {
+      background: #6B3F2A !important;
+      border-color: #6B3F2A !important;
+      color: #FFFFFF !important;
+    }
+    /* Night Mode (body.night-mode + html.dark) */
+    body.night-mode #btn-open-feedback,
     html.dark #btn-open-feedback {
-      background: #241E1A;
-      border-color: rgba(212, 178, 125, 0.35);
-      color: #D4B27D;
+      background: #241E1A !important;
+      border-color: rgba(212, 178, 125, 0.35) !important;
+      color: #D4B27D !important;
     }
+    body.night-mode #btn-open-feedback:hover,
     html.dark #btn-open-feedback:hover {
-      background: #2D2520;
+      background: #2D2520 !important;
     }
+    body.night-mode #feedback-modal-card,
     html.dark #feedback-modal-card {
-      background: #1F1A17;
-      border-color: rgba(212, 178, 125, 0.28);
-      color: #EDE6DA;
+      background: #1F1A17 !important;
+      border-color: rgba(212, 178, 125, 0.28) !important;
+      color: #EDE6DA !important;
     }
+    body.night-mode #feedback-modal-card label,
+    html.dark #feedback-modal-card label {
+      color: #D4B27D !important;
+    }
+    body.night-mode #feedback-modal-notice,
     html.dark #feedback-modal-notice {
-      background: #2A221D;
-      border-color: rgba(212, 178, 125, 0.3);
-      color: #DEC49A;
+      background: #2A221D !important;
+      border-color: rgba(212, 178, 125, 0.32) !important;
+      color: #DEC49A !important;
     }
+    body.night-mode #feedback-status,
+    html.dark #feedback-status {
+      background: #2A221D !important;
+      border-color: rgba(212, 178, 125, 0.35) !important;
+      color: #EDE6DA !important;
+    }
+    body.night-mode #feedback-modal-card input,
+    body.night-mode #feedback-modal-card textarea,
     html.dark #feedback-modal-card input,
     html.dark #feedback-modal-card textarea {
-      background: #151210;
-      border-color: rgba(212, 178, 125, 0.25);
-      color: #EDE6DA;
+      background: #151210 !important;
+      border-color: rgba(212, 178, 125, 0.28) !important;
+      color: #EDE6DA !important;
     }
+    body.night-mode #feedback-modal-card input::placeholder,
+    body.night-mode #feedback-modal-card textarea::placeholder,
+    html.dark #feedback-modal-card input::placeholder,
+    html.dark #feedback-modal-card textarea::placeholder {
+      color: #9C8E7E !important;
+    }
+    body.night-mode #feedback-modal-card .fb-type-btn:not(.fb-active),
     html.dark #feedback-modal-card .fb-type-btn:not(.fb-active) {
-      background: #241E1A;
-      border-color: rgba(212, 178, 125, 0.25);
-      color: #C7BBAE;
+      background: #241E1A !important;
+      border-color: rgba(212, 178, 125, 0.28) !important;
+      color: #EDE6DA !important;
     }
-    #feedback-modal-card .fb-type-btn.fb-active {
-      background: #6B3F2A;
-      border-color: #6B3F2A;
-      color: #FFFFFF;
-    }
+    body.night-mode #feedback-modal-card .fb-type-btn.fb-active,
     html.dark #feedback-modal-card .fb-type-btn.fb-active {
-      background: #B87B55;
-      border-color: #B87B55;
-      color: #151210;
+      background: #B87B55 !important;
+      border-color: #B87B55 !important;
+      color: #151210 !important;
+    }
+    body.night-mode #btn-submit-feedback,
+    html.dark #btn-submit-feedback {
+      background: #B87B55 !important;
+      color: #151210 !important;
+    }
+    body.night-mode #btn-submit-feedback:hover,
+    html.dark #btn-submit-feedback:hover {
+      background: #C98C66 !important;
     }
   </style>
 </head>
