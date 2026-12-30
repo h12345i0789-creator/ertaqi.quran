@@ -8743,6 +8743,14 @@
             showAuthFeedback('اكتب بريدك الإلكتروني أولاً ثم اضغط نسيت كلمة المرور.', true);
             return;
           }
+          const emailCheck = validateAuthEmailForSend(email);
+          if (!emailCheck.ok) {
+            showAuthFeedback(emailCheck.msg, true);
+            if (emailCheck.suggestion && $('auth-email-input')) {
+              $('auth-email-input').focus();
+            }
+            return;
+          }
           const client = getSupabaseClient();
           if (!client) return;
           const { error } = await client.auth.resetPasswordForEmail(email, {
@@ -8762,6 +8770,69 @@
           if (error) showAuthFeedback(translateAuthError(error.message), true);
         }
       });
+
+      function validateAuthEmailForSend(rawEmail) {
+        const email = String(rawEmail || '').trim().toLowerCase();
+        const basicRe = /^[a-z0-9._%+-]+@([a-z0-9-]+\.)+[a-z]{2,}$/;
+        if (!basicRe.test(email)) {
+          return { ok: false, msg: 'صيغة البريد الإلكتروني غير صحيحة. تأكد من كتابته مثل name@gmail.com.' };
+        }
+        const parts = email.split('@');
+        const local = parts[0] || '';
+        const domain = parts[1] || '';
+
+        // Common domain typo detection
+        const TYPO_MAP = {
+          'gmial.com': 'gmail.com',
+          'gmal.com': 'gmail.com',
+          'gmaill.com': 'gmail.com',
+          'gamil.com': 'gmail.com',
+          'gmail.co': 'gmail.com',
+          'gmail.con': 'gmail.com',
+          'gmail.cm': 'gmail.com',
+          'gmail.om': 'gmail.com',
+          'gnail.com': 'gmail.com',
+          'hotmial.com': 'hotmail.com',
+          'hotmal.com': 'hotmail.com',
+          'hotmail.co': 'hotmail.com',
+          'hotmail.con': 'hotmail.com',
+          'outlok.com': 'outlook.com',
+          'outlook.con': 'outlook.com',
+          'yaho.com': 'yahoo.com',
+          'yahoo.co': 'yahoo.com',
+          'yahoo.con': 'yahoo.com',
+          'iclod.com': 'icloud.com',
+          'icoud.com': 'icloud.com',
+          'icloud.con': 'icloud.com'
+        };
+        if (TYPO_MAP[domain]) {
+          const fixed = `${local}@${TYPO_MAP[domain]}`;
+          return {
+            ok: false,
+            suggestion: fixed,
+            msg: `يبدو أن هناك خطأ إملائي في البريد. هل تقصد: ${fixed} ؟`
+          };
+        }
+
+        // Block fake / test / disposable domains to prevent Supabase email bounces
+        const BLOCKED_DOMAINS = new Set([
+          'test.com', 'example.com', 'example.org', 'example.net',
+          'fake.com', 'email.com', 'mail.test', 'aaa.com', 'asdf.com',
+          'qwerty.com', 'mailinator.com', 'tempmail.com', '10minutemail.com',
+          'guerrillamail.com', 'yopmail.com', 'trashmail.com', 'dispostable.com',
+          'throwawaymail.com', 'sharklasers.com', 'temp-mail.org'
+        ]);
+        if (BLOCKED_DOMAINS.has(domain) || domain.endsWith('.test') || domain.endsWith('.invalid') || domain.endsWith('.localhost')) {
+          return { ok: false, msg: 'يرجى استخدام بريد إلكتروني حقيقي وفعّال (غير وهمي أو مؤقت).' };
+        }
+
+        // Block placeholder-only addresses on real domains
+        const BAD_LOCALS = new Set(['test', 'testing', 'fake', 'asdf', 'aaa', 'aaaa', 'none', 'null', 'noemail', '1234', '123456']);
+        if (local.length < 2 || BAD_LOCALS.has(local)) {
+          return { ok: false, msg: 'اكتب بريدك الإلكتروني الحقيقي حتى تتمكن من حفظ تقدمك واستعادة حسابك.' };
+        }
+        return { ok: true };
+      }
 
       document.addEventListener('submit', async (e) => {
         if (!e.target || e.target.id !== 'auth-form') return;
@@ -8784,7 +8855,14 @@
               if (submitBtn) submitBtn.disabled = false;
               return;
             }
-            const { data, error } = await client.auth.signUp({ email, password });
+            const emailCheck = validateAuthEmailForSend(email);
+            if (!emailCheck.ok) {
+              showAuthFeedback(emailCheck.msg, true);
+              if ($('auth-email-input')) $('auth-email-input').focus();
+              if (submitBtn) submitBtn.disabled = false;
+              return;
+            }
+            const { data, error } = await client.auth.signUp({ email: email.toLowerCase(), password });
             if (error) {
               showAuthFeedback(translateAuthError(error.message), true);
             } else if (data && data.session) {
@@ -9330,144 +9408,5 @@
       }
     })();
   </script>
-  <!-- رسالة إتمام الاختبار (ارتقي) -->
-<style>
-  #ertaqi-complete-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgba(23, 18, 14, 0.72);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    direction: rtl;
-  }
-  #ertaqi-complete-overlay.show {
-    display: flex;
-  }
-  .ertaqi-complete-card {
-    width: 100%;
-    max-width: 440px;
-    border-radius: 22px;
-    border: 1.5px solid #C59B57;
-    background: #FFFEFB;
-    color: #261E19;
-    padding: 28px 22px 22px;
-    text-align: center;
-    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.35);
-    animation: ertaqiPopIn 0.25s ease-out;
-  }
-  @keyframes ertaqiPopIn {
-    from { opacity: 0; transform: scale(0.95) translateY(8px); }
-    to { opacity: 1; transform: scale(1) translateY(0); }
-  }
-  .ertaqi-complete-badge {
-    width: 58px;
-    height: 58px;
-    margin: 0 auto 14px;
-    border-radius: 16px;
-    background: #261E19;
-    border: 1.5px solid #C59B57;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #DEC49A;
-    font-size: 26px;
-  }
-  .ertaqi-complete-title {
-    margin: 0 0 12px;
-    font-size: 20px;
-    font-weight: 800;
-    color: #6B3F2A;
-  }
-  .ertaqi-complete-text {
-    margin: 0 0 22px;
-    font-size: 14.5px;
-    line-height: 1.95;
-    color: #3D3129;
-  }
-  .ertaqi-complete-btn {
-    width: 100%;
-    min-height: 48px;
-    border: none;
-    border-radius: 14px;
-    background: #6B3F2A;
-    color: #FFFEFB;
-    font-size: 15px;
-    font-weight: 800;
-    cursor: pointer;
-    transition: background 0.15s ease, transform 0.1s ease;
-  }
-  .ertaqi-complete-btn:hover {
-    background: #522F1E;
-  }
-  .ertaqi-complete-btn:active {
-    transform: scale(0.98);
-  }
-  /* الوضع الليلي */
-  body.night-mode .ertaqi-complete-card,
-  html.dark .ertaqi-complete-card {
-    background: #1F1A17;
-    color: #EDE6DA;
-    border-color: #A6804A;
-  }
-  body.night-mode .ertaqi-complete-title,
-  html.dark .ertaqi-complete-title {
-    color: #D4B27D;
-  }
-  body.night-mode .ertaqi-complete-text,
-  html.dark .ertaqi-complete-text {
-    color: #E3DACB;
-  }
-  body.night-mode .ertaqi-complete-btn,
-  html.dark .ertaqi-complete-btn {
-    background: #B87B55;
-    color: #151210;
-  }
-</style>
-
-<div id="ertaqi-complete-overlay" role="dialog" aria-modal="true" aria-labelledby="ertaqi-complete-title">
-  <div class="ertaqi-complete-card">
-    <div class="ertaqi-complete-badge" aria-hidden="true">✦</div>
-    <h2 id="ertaqi-complete-title" class="ertaqi-complete-title">مبارك إتمام الاختبار</h2>
-    <p class="ertaqi-complete-text">
-      الحمد لله الذي بنعمته تتم الصالحات، مبارك عليك إتمام الاختبار! أسأل الله أن ينفعك بما تعلمت، ويجعلك من أهل القرآن الذين هم أهله وخاصته.<br>
-      وبالتوفيق في القادم، وعقبال أعلى المراتب بإذن الله.
-    </p>
-    <button id="btn-show-exam-result" type="button" class="ertaqi-complete-btn">
-      إظهار نتيجة الاختبار
-    </button>
-  </div>
-</div>
-
-<script>
-  (function () {
-    const overlay = document.getElementById('ertaqi-complete-overlay');
-    const showResultBtn = document.getElementById('btn-show-exam-result');
-
-    window.finishSession = function () {
-      if (typeof stopSessionTimer === 'function') stopSessionTimer();
-      if (typeof stopAudioPlayback === 'function') stopAudioPlayback();
-      if (overlay) {
-        overlay.classList.add('show');
-      } else {
-        const endBtn = document.getElementById('btn-end-session');
-        if (endBtn) endBtn.click();
-      }
-    };
-
-    if (showResultBtn) {
-      showResultBtn.addEventListener('click', function () {
-        if (overlay) overlay.classList.remove('show');
-        const endBtn = document.getElementById('btn-end-session');
-        if (endBtn) endBtn.click();
-      });
-    }
-  })();
-</script>
-
 </body>
 </html>
