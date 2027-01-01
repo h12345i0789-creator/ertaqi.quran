@@ -1766,6 +1766,14 @@ main.max-w-5xl {
             <span id="live-red-count" class="text-sm font-extrabold">0</span>
           </div>
         </div>
+        <div id="live-tajweed-row" class="hidden flex items-center justify-between rounded-lg bg-[#F2E9D8] border border-[#A6804A]/40 px-2.5 py-2 text-xs font-bold text-[#522F1E]">
+          <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#A6804A]"></span>أخطاء التجويد (المُختبِر)</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-tajweed-minus" type="button" aria-label="إنقاص خطأ تجويد" class="h-7 w-7 rounded-md border border-[#C7B284] bg-white text-sm font-extrabold text-[#522F1E] hover:bg-[#EFE6D2] transition">−</button>
+            <span id="live-tajweed-count" class="min-w-[1.5rem] text-center text-sm font-extrabold">٠</span>
+            <button id="btn-tajweed-plus" type="button" aria-label="إضافة خطأ تجويد" class="h-7 w-7 rounded-md bg-[#6B3F2A] text-sm font-extrabold text-white hover:bg-[#522F1E] transition">+</button>
+          </div>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <button id="btn-undo-mark" type="button" disabled class="rounded-xl border border-[#D4C6A8] bg-white px-3 py-2 text-xs font-bold text-[#1D2621] hover:bg-[#EFE6D2] disabled:opacity-40 transition">
             تراجع
@@ -2099,9 +2107,12 @@ main.max-w-5xl {
                   <input id="input-custom-ayahs" type="number" min="7" max="40" value="10" class="w-20 rounded-lg border border-[#D9C9A3] bg-white px-2.5 py-1.5 text-center text-sm font-bold text-[var(--accent)] focus:border-[var(--accent)] focus:outline-none" />
                 </div>
               </div>
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 <button type="button" data-amount="random" class="amount-btn rounded-xl border border-[var(--accent)] bg-[var(--accent)] px-3 py-2 text-xs font-bold text-white transition">
                   نصف صفحة / عشوائي
+                </button>
+                <button type="button" data-amount="rub" class="amount-btn rounded-xl border border-[#D4C6A8] bg-white px-3 py-2 text-xs font-bold text-[#1D2621] hover:bg-[#EFE6D2] transition">
+                  ربع حزب
                 </button>
                 <button type="button" data-amount="custom" class="amount-btn rounded-xl border border-[#D4C6A8] bg-white px-3 py-2 text-xs font-bold text-[#1D2621] hover:bg-[#EFE6D2] transition">
                   عدد آيات محدد
@@ -2379,6 +2390,13 @@ main.max-w-5xl {
               <span class="block text-xs text-[#7F1D1D]">إجمالي الأخطاء (الأحمر)</span>
               <span id="sum-red" class="mt-1 block text-2xl font-extrabold text-[#7F1D1D]">0</span>
             </div>
+          </div>
+          <div id="sum-tajweed-card" class="hidden mb-6 flex items-center justify-between rounded-xl border border-[#A6804A]/45 bg-[#F2E9D8]/70 p-4">
+            <div>
+              <span class="block text-xs font-bold text-[#522F1E]">أخطاء التجويد المسجّلة (وضع المُختبِر)</span>
+              <span class="text-[11px] text-[#6E6257]">تُعرض كملاحظة مستقلة للمُختبِر بدون خصم من درجة الحفظ.</span>
+            </div>
+            <span id="sum-tajweed" class="text-2xl font-extrabold text-[#6B3F2A]">٠</span>
           </div>
 
           <!-- Per-Question Error & Warning Log -->
@@ -2713,7 +2731,7 @@ main.max-w-5xl {
         surahCache: new Map(), // surahNumber -> array of ayahs
         rubCache: new Map(), // rubNumber -> array of ayahs
         pageCache: new Map(), // pageNumber -> array of ayahs
-        amountMode: 'random', // 'random' | 'custom' | 'page' | 'spread'
+        amountMode: 'random', // 'random' | 'rub' | 'custom' | 'page' | 'spread'
         customAyahCount: 10,
         includeMutashabihat: true,
         questionStyleMode: 'auto', // always combines mutashabihat + stories + edges + pagejoin automatically
@@ -2745,6 +2763,9 @@ main.max-w-5xl {
         sessionCoveredAyahs: new Set(),
         sessionLastEndBySurah: new Map(),
         sessionTestedSurahs: new Set(),
+        sessionJuzAskedCount: new Map(),
+        sessionJuzBuckets: [],
+        lastPickedJuz: null,
         sessionTestedRubs: new Set(),
         sessionTestedWeakKeys: new Set(),
         sessionTestedPages: new Set(),
@@ -2834,6 +2855,12 @@ main.max-w-5xl {
         btnStrictOn: $('btn-strict-on'),
         liveYellowCount: $('live-yellow-count'),
         liveRedCount: $('live-red-count'),
+        liveTajweedRow: $('live-tajweed-row'),
+        liveTajweedCount: $('live-tajweed-count'),
+        btnTajweedMinus: $('btn-tajweed-minus'),
+        btnTajweedPlus: $('btn-tajweed-plus'),
+        sumTajweedCard: $('sum-tajweed-card'),
+        sumTajweed: $('sum-tajweed'),
         liveScore: $('live-score'),
         btnUndoMark: $('btn-undo-mark'),
         btnClearMarks: $('btn-clear-marks'),
@@ -4004,12 +4031,70 @@ main.max-w-5xl {
                 }
               }
               if (allEligibleSurahs.length > 0) {
-                const minAskedLarge = allEligibleSurahs.reduce((m, item) => Math.min(m, state.sessionSurahAskedCount.get(item.sNum) || 0), Infinity);
-                const balancedLarge = allEligibleSurahs.filter((item) => (state.sessionSurahAskedCount.get(item.sNum) || 0) <= minAskedLarge);
-                const freshSurahs = balancedLarge.filter((item) => item.hasFreshCooldown);
-                const pickFrom = freshSurahs.length > 0 ? freshSurahs : balancedLarge;
+                // Stratified Juz spread: group by Juz first so Juz 30 (37 short surahs) cannot hijack the test
+                const byJuz = new Map();
+                allEligibleSurahs.forEach((item) => {
+                  if (!byJuz.has(item.jNum)) byJuz.set(item.jNum, []);
+                  byJuz.get(item.jNum).push(item);
+                });
+                const eligibleJuzNums = Array.from(byJuz.keys()).sort((a, b) => a - b);
+
+                // Build equal Juz buckets once per session when questionLimit is set (e.g. 30 Juzs / 10 Qs = 10 bands of 3 Juzs)
+                if (state.questionLimit > 0 && (!Array.isArray(state.sessionJuzBuckets) || state.sessionJuzBuckets.length === 0)) {
+                  const numBuckets = Math.min(state.questionLimit, sortedJuzs.length);
+                  const buckets = Array.from({ length: numBuckets }, () => []);
+                  sortedJuzs.forEach((jVal, idx) => {
+                    const bIdx = Math.min(numBuckets - 1, Math.floor((idx * numBuckets) / sortedJuzs.length));
+                    buckets[bIdx].push(jVal);
+                  });
+                  for (let bi = buckets.length - 1; bi > 0; bi--) {
+                    const bj = Math.floor(nextRand() * (bi + 1));
+                    [buckets[bi], buckets[bj]] = [buckets[bj], buckets[bi]];
+                  }
+                  state.sessionJuzBuckets = buckets;
+                }
+
+                let targetJuzPool = eligibleJuzNums;
+                if (state.questionLimit > 0 && Array.isArray(state.sessionJuzBuckets) && state.sessionJuzBuckets.length > 0) {
+                  const qPos = state.questions.length;
+                  let bucketCandidate = [];
+                  for (let offset = 0; offset < state.sessionJuzBuckets.length; offset++) {
+                    const b = state.sessionJuzBuckets[(qPos + offset) % state.sessionJuzBuckets.length];
+                    const matching = b.filter((jn) => byJuz.has(jn));
+                    const unasked = matching.filter((jn) => (state.sessionJuzAskedCount.get(jn) || 0) === 0);
+                    if (unasked.length > 0) {
+                      bucketCandidate = unasked;
+                      break;
+                    }
+                    if (matching.length > 0 && bucketCandidate.length === 0) {
+                      bucketCandidate = matching;
+                    }
+                  }
+                  if (bucketCandidate.length > 0) targetJuzPool = bucketCandidate;
+                } else {
+                  const minJuzAsked = eligibleJuzNums.reduce((m, jn) => Math.min(m, state.sessionJuzAskedCount.get(jn) || 0), Infinity);
+                  targetJuzPool = eligibleJuzNums.filter((jn) => (state.sessionJuzAskedCount.get(jn) || 0) <= minJuzAsked);
+                }
+
+                if (state.lastPickedJuz !== null && targetJuzPool.length > 1) {
+                  const nonAdjacent = targetJuzPool.filter((jn) => Math.abs(jn - state.lastPickedJuz) > 1);
+                  if (nonAdjacent.length > 0) targetJuzPool = nonAdjacent;
+                  else {
+                    const nonSame = targetJuzPool.filter((jn) => jn !== state.lastPickedJuz);
+                    if (nonSame.length > 0) targetJuzPool = nonSame;
+                  }
+                }
+
+                const chosenJuzNum = targetJuzPool[Math.floor(nextRand() * targetJuzPool.length)];
+                const surahsInChosenJuz = byJuz.get(chosenJuzNum) || allEligibleSurahs;
+                const minAskedInJuz = surahsInChosenJuz.reduce((m, item) => Math.min(m, state.sessionSurahAskedCount.get(item.sNum) || 0), Infinity);
+                const balancedInJuz = surahsInChosenJuz.filter((item) => (state.sessionSurahAskedCount.get(item.sNum) || 0) <= minAskedInJuz);
+                const freshInJuz = balancedInJuz.filter((item) => item.hasFreshCooldown);
+                const pickFrom = freshInJuz.length > 0 ? freshInJuz : balancedInJuz;
                 const picked = pickFrom[Math.floor(nextRand() * pickFrom.length)];
                 randomJuz = picked.jNum;
+                state.lastPickedJuz = randomJuz;
+                state.sessionJuzAskedCount.set(randomJuz, (state.sessionJuzAskedCount.get(randomJuz) || 0) + 1);
                 chosenSurahAyahs = picked.sAyahs;
                 // In page/spread mode, expose ALL pages of the selected Juzs so the quiz never terminates after 1 surah's pages!
                 if (state.amountMode === 'page' || state.amountMode === 'spread') {
@@ -4414,7 +4499,48 @@ main.max-w-5xl {
 
           const startAyahObj = sourceAyahs[chosen.index];
           let desiredCount;
-          if (targetLen) {
+          if (state.amountMode === 'rub') {
+            const startHq = startAyahObj && startAyahObj.hizbQuarter;
+            let rubAyahsLocal = [];
+            if (startHq) {
+              for (let k = chosen.index; k < sourceAyahs.length; k++) {
+                const cand = sourceAyahs[k];
+                if (cand.hizbQuarter !== startHq) break;
+                rubAyahsLocal.push(cand);
+              }
+            }
+            if (rubAyahsLocal.length >= 3) {
+              desiredCount = rubAyahsLocal.length;
+            } else {
+              try {
+                if (startHq) {
+                  const fullRub = await fetchRubData(startHq);
+                  if (Array.isArray(fullRub) && fullRub.length > 0) {
+                    const startIdxRub = Math.max(0, fullRub.findIndex((ra) => ra.surah.number === startAyahObj.surah.number && ra.numberInSurah === startAyahObj.numberInSurah));
+                    const slicedRub = fullRub.slice(startIdxRub);
+                    if (slicedRub.length >= 3) {
+                      selectedAyahs = slicedRub;
+                      const firstR = selectedAyahs[0];
+                      const lastR = selectedAyahs[selectedAyahs.length - 1];
+                      const rLabel = `ربع حزب — ${toArabicDigits(selectedAyahs.length)} آيات (من ${toArabicDigits(firstR.numberInSurah)} إلى ${toArabicDigits(lastR.numberInSurah)})`;
+                      const spR = firstR.page;
+                      const rpR = spR === 1 ? 1 : (spR % 2 === 0 ? spR : spR - 1);
+                      const lpR = rpR < 604 ? rpR + 1 : null;
+                      const [rPayR, lPayR] = await Promise.all([
+                        fetchPageData(rpR),
+                        lpR ? fetchPageData(lpR) : Promise.resolve({ ayahs: [], qcfFont: null, isQcf: false })
+                      ]);
+                      await buildSpreadQuestion(firstR.juz || randomJuz, selectedAyahs, rpR, lpR, rPayR, lPayR, rLabel, 'context');
+                      return;
+                    }
+                  }
+                }
+              } catch (e) {
+                console.warn('[ERTAQI] fetchRubData fallback failed:', e);
+              }
+              desiredCount = Math.min(12, sourceAyahs.length - chosen.index);
+            }
+          } else if (targetLen) {
             desiredCount = Math.min(targetLen, sourceAyahs.length - chosen.index);
           } else {
             // Exact HALF-PAGE calculation using real Madinah Mushaf page data (~7.5 lines of 15)
@@ -4490,7 +4616,7 @@ main.max-w-5xl {
           }
           const first = selectedAyahs[0];
           const last = selectedAyahs[selectedAyahs.length - 1];
-          const modeTag = targetLen ? '' : 'نصف صفحة — ';
+          const modeTag = state.amountMode === 'rub' ? 'ربع حزب — ' : (targetLen ? '' : 'نصف صفحة — ');
           const storyTag = chosen && chosen.storyTitle ? `${chosen.storyTitle} • ` : '';
           rangeLabel = `${storyTag}${modeTag}${toArabicDigits(selectedAyahs.length)} آيات (من ${toArabicDigits(first.numberInSurah)} إلى ${toArabicDigits(last.numberInSurah)})`;
 
@@ -4569,7 +4695,8 @@ main.max-w-5xl {
           words: [],
           wordMap: new Map(), // key: "verseKey:wordIdx" -> wordObj (persists across page turns)
           promptSpreadState: new Map(),
-          undoStack: []
+          undoStack: [],
+          tajweedCount: 0
         };
 
         populateSpreadEntries(rightPageNum, leftPageNum, rightPayload, leftPayload);
@@ -5174,6 +5301,13 @@ main.max-w-5xl {
         const { yellow, red } = getCurrentCounts();
         els.liveYellowCount.textContent = toArabicDigits(yellow);
         els.liveRedCount.textContent = toArabicDigits(red);
+        if (els.liveTajweedRow) {
+          els.liveTajweedRow.classList.toggle('hidden', state.sourceType !== 'examiner');
+        }
+        if (els.liveTajweedCount) {
+          const curTj = state.currentQuestion ? (state.currentQuestion.tajweedCount || 0) : 0;
+          els.liveTajweedCount.textContent = toArabicDigits(curTj);
+        }
         const prevYellow = state.questions.reduce((acc, q) => acc + q.yellowCount, 0);
         const prevRed = state.questions.reduce((acc, q) => acc + q.redCount, 0);
         const liveScoreVal = computeScore(prevRed + red, prevYellow + yellow);
@@ -5187,6 +5321,21 @@ main.max-w-5xl {
         } else {
           els.surahRepeatBanner.classList.add('hidden');
         }
+      }
+
+      if (els.btnTajweedPlus) {
+        els.btnTajweedPlus.addEventListener('click', () => {
+          if (!state.currentQuestion) return;
+          state.currentQuestion.tajweedCount = (state.currentQuestion.tajweedCount || 0) + 1;
+          updateLiveCounters();
+        });
+      }
+      if (els.btnTajweedMinus) {
+        els.btnTajweedMinus.addEventListener('click', () => {
+          if (!state.currentQuestion) return;
+          state.currentQuestion.tajweedCount = Math.max(0, (state.currentQuestion.tajweedCount || 0) - 1);
+          updateLiveCounters();
+        });
       }
 
       els.btnUndoMark.addEventListener('click', () => {
@@ -5263,6 +5412,7 @@ main.max-w-5xl {
           note: els.inputQuestionNote ? els.inputQuestionNote.value.trim() : '',
           yellowCount: yellow,
           redCount: red,
+          tajweedCount: q.tajweedCount || 0,
           yellowWords,
           redWords,
           needsSurahRepeat
@@ -5302,6 +5452,9 @@ main.max-w-5xl {
         state.sessionCoveredAyahs = new Set();
         state.sessionLastEndBySurah = new Map();
         state.sessionTestedSurahs = new Set();
+        state.sessionJuzAskedCount = new Map();
+        state.sessionJuzBuckets = [];
+        state.lastPickedJuz = null;
         // Anti-repetition: Snapshot previous session BEFORE clearing sets, into a rolling 5-session cooldown window
         try {
           const prevAyahsSnap = state.sessionCoveredAyahs ? Array.from(state.sessionCoveredAyahs) : [];
@@ -6263,6 +6416,7 @@ main.max-w-5xl {
 
         const totalYellow = state.questions.reduce((acc, q) => acc + q.yellowCount, 0);
         const totalRed = state.questions.reduce((acc, q) => acc + q.redCount, 0);
+        const totalTajweed = state.questions.reduce((acc, q) => acc + (q.tajweedCount || 0), 0);
 
         const repeatSurahsSet = new Set();
         state.questions.forEach((q) => {
@@ -6298,6 +6452,7 @@ main.max-w-5xl {
           questionCount: state.questions.length,
           totalYellow,
           totalRed,
+          totalTajweed,
           totalDurationSec: state.sessionStartTime ? Math.max(1, Math.round((Date.now() - state.sessionStartTime) / 1000)) : 0,
           score: finalScore,
           questionDetails: state.questions.map((q) => ({
@@ -6308,6 +6463,7 @@ main.max-w-5xl {
             note: q.note || '',
             yellowCount: q.yellowCount,
             redCount: q.redCount,
+            tajweedCount: q.tajweedCount || 0,
             yellowWords: q.yellowWords || [],
             redWords: q.redWords || []
           })),
@@ -6380,6 +6536,12 @@ main.max-w-5xl {
         }
         els.sumYellow.textContent = toArabicDigits(record.totalYellow);
         els.sumRed.textContent = toArabicDigits(record.totalRed);
+        if (els.sumTajweedCard && els.sumTajweed) {
+          const tjTotal = Number(record.totalTajweed) || 0;
+          const showTj = record.sourceType === 'examiner' || tjTotal > 0;
+          els.sumTajweedCard.classList.toggle('hidden', !showTj);
+          els.sumTajweed.textContent = toArabicDigits(tjTotal);
+        }
 
         const recScore = typeof record.score === 'number' ? record.score : computeScore(record.totalRed, record.totalYellow);
         els.sumScore.textContent = formatScore(recScore);
@@ -6961,7 +7123,7 @@ main.max-w-5xl {
       els.inputManualPage.addEventListener('input', updateSelectionSummary);
 
       els.modeSelfBtn.addEventListener('click', () => setTestMode('self'));
-      els.modeExaminerBtn.addEventListener('click', () => setTestMode('examiner'));
+      els.modeExaminerBtn.addEventListener('click', () => { setTestMode('examiner'); if (typeof updateLiveCounters === 'function') updateLiveCounters(); });
 
       els.btnCopyShareLink.addEventListener('click', () => {
         copyTextSafe(els.shareLinkInput.value, 'تم نسخ رابط المُختبِر.');
